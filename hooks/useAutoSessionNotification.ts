@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_SETTINGS } from '../constants/scoring';
-import type { SignalRow } from '../hooks/useSignalBoard';
+import { loadReadyPairs } from '../services/autoTrade/boardView';
 import {
   disableSessionNotifications,
   enableSessionNotifications,
@@ -16,9 +16,6 @@ import {
 } from '../store/useTradeStore';
 
 interface UseAutoSessionNotificationArgs {
-  rows: SignalRow[];
-  loading: boolean;
-  lastScannedAt: number | null;
   autoTriggeredAt: number | null;
   openTradeCount: number;
 }
@@ -35,9 +32,6 @@ interface UseAutoSessionNotificationResult {
 
 /** Gửi thông báo một lần mỗi phiên :02 sau khi quét tự động xong (web + native). */
 export function useAutoSessionNotification({
-  rows,
-  loading,
-  lastScannedAt,
   autoTriggeredAt,
   openTradeCount,
 }: UseAutoSessionNotificationArgs): UseAutoSessionNotificationResult {
@@ -75,13 +69,7 @@ export function useAutoSessionNotification({
     }
     if (!granted) return false;
 
-    const setups = rows
-      .filter((r) => r.canEnter && !r.error)
-      .map((r) => ({
-        symbol: r.symbol,
-        direction: r.direction,
-        score: r.score,
-      }));
+    const setups = await loadReadyPairs(Date.now());
 
     return showSessionCheckNotification(
       {
@@ -91,11 +79,10 @@ export function useAutoSessionNotification({
       },
       { force: true },
     );
-  }, [rows, openTradeCount, enable, supported]);
+  }, [openTradeCount, enable, supported]);
 
   useEffect(() => {
-    if (loading || autoTriggeredAt == null || lastScannedAt == null) return;
-    if (Math.abs(lastScannedAt - autoTriggeredAt) > 120_000) return;
+    if (autoTriggeredAt == null) return;
 
     const key = buildAutoRefreshLockKey(
       getVietnamDateParts(new Date(autoTriggeredAt)),
@@ -104,20 +91,12 @@ export function useAutoSessionNotification({
     if (notifiedKeyRef.current === key) return;
     notifiedKeyRef.current = key;
 
-    const setups = rows
-      .filter((r) => r.canEnter && !r.error)
-      .map((r) => ({
-        symbol: r.symbol,
-        direction: r.direction,
-        score: r.score,
-      }));
-
-    void showSessionCheckNotification({
-      time: new Date(lastScannedAt),
-      setups,
-      openTradeCount,
-    });
-  }, [loading, lastScannedAt, autoTriggeredAt, rows, openTradeCount]);
+    void loadReadyPairs(autoTriggeredAt)
+      .then((setups) =>
+        showSessionCheckNotification({ time: new Date(autoTriggeredAt), setups, openTradeCount }),
+      )
+      .catch((error) => console.warn('[sessionNotification] failed:', error));
+  }, [autoTriggeredAt, openTradeCount]);
 
   return { supported, enabled, permission, enable, disable, refresh, sendTest };
 }

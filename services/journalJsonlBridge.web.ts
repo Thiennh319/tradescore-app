@@ -20,8 +20,8 @@ type ChromeWebView = {
   removeEventListener: (type: string, listener: (ev: MessageEvent) => void) => void;
 };
 
-const SAFE_SUBDIRS = new Set(['journal', 'market-raw']);
-const SAFE_PREFIXES = new Set(['journal', 'market_raw']);
+const SAFE_SUBDIRS = new Set(['journal', 'market-raw', 'auto-trade']);
+const SAFE_PREFIXES = new Set(['journal', 'market_raw', 'auto_trade']);
 
 function getChromeWebView(): ChromeWebView | null {
   if (typeof window === 'undefined') return null;

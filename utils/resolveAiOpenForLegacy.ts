@@ -8,7 +8,11 @@ export function resolveAiOpenForLegacy(
   currentOpenDataTrade: AiTradeJournalEntry | null,
 ): AiTradeJournalEntry | null {
   const openMatches = aiTradeJournal.filter(
-    (e) => e.symbol === legacy.symbol && e.outcome.status === 'OPEN' && !e.archived,
+    (e) =>
+      e.symbol === legacy.symbol &&
+      e.outcome.status === 'OPEN' &&
+      !e.archived &&
+      e.strategySource !== 'AUTO',
   );
   const sortRecent = (list: AiTradeJournalEntry[]) =>
     [...list].sort((a, b) => b.timestamp - a.timestamp)[0] ?? null;
@@ -17,6 +21,7 @@ export function resolveAiOpenForLegacy(
   if (openMatches.length > 0) return sortRecent(openMatches);
   if (
     currentOpenDataTrade?.symbol === legacy.symbol &&
+    currentOpenDataTrade.strategySource !== 'AUTO' &&
     currentOpenDataTrade.outcome.status === 'OPEN' &&
     !currentOpenDataTrade.archived
   ) {

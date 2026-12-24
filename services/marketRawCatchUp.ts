@@ -224,7 +224,7 @@ async function fetchKindForSymbol(
   endTime: number,
   fetchedAt: number,
 ): Promise<MarketRawRecord[]> {
-  const limit = 500;
+  const limit = HOURLY_ROWS_PER_CALL;
   switch (kind) {
     case 'klines': {
       const rows = await fetchJsonArray('/fapi/v1/klines', {
@@ -270,6 +270,26 @@ async function fetchKindForSymbol(
   }
 }
 
+const HOURLY_ROWS_PER_CALL = 500;
+/** Binance chỉ giữ open interest và long/short khoảng 30 ngày gần nhất. */
+const FUTURES_DATA_RETENTION_MS = 29 * 24 * 3_600_000;
+
+/** Máy tính tắt lâu ngày: chia khoảng trống thành nhiều lượt gọi để không sót nến nào. */
+export function splitCatchUpRange(
+  kind: MarketRawKind,
+  startTime: number,
+  endTime: number,
+): { startTime: number; endTime: number }[] {
+  const oldest = kind === 'oi_hist' || kind === 'ls_ratio' ? endTime - FUTURES_DATA_RETENTION_MS : 0;
+  // Funding 8 giờ một lần: 500 dòng đã phủ hơn 5 tháng.
+  const span = (kind === 'funding' ? 8 : 1) * HOURLY_ROWS_PER_CALL * 3_600_000;
+  const ranges: { startTime: number; endTime: number }[] = [];
+  for (let from = Math.max(startTime, oldest); from <= endTime; from += span) {
+    ranges.push({ startTime: from, endTime: Math.min(endTime, from + span - 1) });
+  }
+  return ranges;
+}
+
 const KINDS: MarketRawKind[] = ['klines', 'oi_hist', 'funding', 'ls_ratio'];
 
 export async function loadMarketRawCursor(): Promise<MarketRawCursor> {
@@ -300,8 +320,11 @@ export async function collectMarketRawCatchUpRecords(
     for (const kind of KINDS) {
       const startTime = resolveCatchUpStartMs(cursor, symbol, kind, nowMs);
       try {
-        const rows = await fetchKindForSymbol(symbol, kind, startTime, endTime, fetchedAt);
-        all.push(...rows);
+        for (const range of splitCatchUpRange(kind, startTime, endTime)) {
+          all.push(
+            ...(await fetchKindForSymbol(symbol, kind, range.startTime, range.endTime, fetchedAt)),
+          );
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         errors.push(`${symbol}|${kind}: ${msg}`);

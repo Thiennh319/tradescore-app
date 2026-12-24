@@ -22,6 +22,7 @@ import {
 } from '../../utils/journalRecommendationDisplay';
 import { EsmRecommendationCell } from './EsmRecommendationCell';
 import { MemoJournalTradeMobileCard } from './JournalTradeMobileCard';
+import { useAutoStopLoss } from '../../store/useAutoTradeStore';
 import { useTradeStore } from '../../store/useTradeStore';
 import { getEsmSnapshotForSymbol, type EsmBridgeState } from '../../store/esmBridgeTypes';
 
@@ -35,6 +36,8 @@ const COL = {
   status: 108,
   recommendation: 120,
   entry: 76,
+  stopLoss: 76,
+  takeProfit: 76,
   currentExit: 76,
   pnl: 108,
   openReason: 96,
@@ -49,13 +52,15 @@ const TABLE_MIN_WIDTH =
   COL.status +
   COL.recommendation +
   COL.entry +
+  COL.stopLoss +
+  COL.takeProfit +
   COL.currentExit +
   COL.pnl +
   COL.openReason +
   COL.closeReason +
   COL.action +
   COL.time +
-  SPACING.sm * 22;
+  SPACING.sm * 26;
 
 export interface JournalTradeTableProps {
   entries: AiTradeJournalEntry[];
@@ -109,6 +114,14 @@ function formatJournalTime(ts: number): string {
 
 function JournalSourceCell({ entry, width }: { entry: AiTradeJournalEntry; width: number }) {
   const scorerVersion = entry.scoring.scorerVersion as string | undefined;
+
+  if (entry.strategySource === 'AUTO') {
+    return (
+      <Text style={[styles.cell, styles.sourceCell, { width }]} numberOfLines={1}>
+        AUTO
+      </Text>
+    );
+  }
 
   if (scorerVersion === 'unified') {
     return (
@@ -191,6 +204,7 @@ function JournalTradeRow({
   onCancelPending?: (entry: AiTradeJournalEntry) => void;
 }) {
   const sym = entry.symbol as AppTradeSymbol;
+  const stopLoss = useAutoStopLoss(entry.id) ?? entry.plan.slActual;
   const isOpen = entry.outcome.status === 'OPEN';
   const isPending = entry.outcome.status === 'PENDING';
   const isLong = entry.scoring.direction === 'LONG';
@@ -280,6 +294,12 @@ function JournalTradeRow({
       />
       <Text style={[styles.cell, { width: COL.entry }]} numberOfLines={1}>
         {formatUsdPrice(sym, entry.market.entryPrice)}
+      </Text>
+      <Text style={[styles.cell, { width: COL.stopLoss }]} numberOfLines={1}>
+        {formatUsdPrice(sym, stopLoss || null)}
+      </Text>
+      <Text style={[styles.cell, { width: COL.takeProfit }]} numberOfLines={1}>
+        {formatUsdPrice(sym, entry.plan.tp1Actual || null)}
       </Text>
       <Text style={[styles.cell, { width: COL.currentExit }]} numberOfLines={1}>
         {currentExit}
@@ -451,6 +471,8 @@ export function JournalTradeTable({
             <HeadCell text={vi.journal.colStatus} width={COL.status} />
             <HeadCell text={vi.journal.colRecommendation} width={COL.recommendation} />
             <HeadCell text={vi.journal.colEntry} width={COL.entry} />
+            <HeadCell text="SL" width={COL.stopLoss} />
+            <HeadCell text="TP" width={COL.takeProfit} />
             <HeadCell text={vi.journal.colCurrentExit} width={COL.currentExit} />
             <HeadCell text={vi.journal.colPnl} width={COL.pnl} />
             <HeadCell text={vi.journal.colOpenReason} width={COL.openReason} />

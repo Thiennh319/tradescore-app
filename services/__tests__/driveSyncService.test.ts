@@ -122,7 +122,7 @@ describe('driveSyncService', () => {
     const result = await syncAll();
 
     expect(result.success).toBe(true);
-    expect(result.filessynced).toHaveLength(5);
+    expect(result.filessynced).toHaveLength(6);
     expect(result.filesFailed).toHaveLength(0);
     expect(uploadFiles).toHaveBeenCalledTimes(1);
     const batch = vi.mocked(uploadFiles).mock.calls[0]?.[0] ?? {};

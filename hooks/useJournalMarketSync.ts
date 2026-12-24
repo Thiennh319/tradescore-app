@@ -1,24 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AiTradeJournalEntry } from '../constants/aiJournal';
 import type { ScorerVersion } from '../constants/scoring';
 import type { SignalRow } from './useSignalBoard';
 import type { SignalRowV41 } from '../services/v41/scanV41';
 import { useJournalMarkPrices } from './useJournalMarkPrices';
 import { getScanMarkGeneration, subscribeScanMarkPricesUpdated } from './scanMarkPriceBus';
-import { buildCloseAdvisorContext } from '../services/positionAdvisorExitTracking';
-import {
-  enrichAdvisorLabelWithPartial,
-  type JournalPnlBreakdown,
-} from '../services/journalService';
+import type { JournalPnlBreakdown } from '../services/journalService';
 import { buildOpenPnlBreakdownDisplay } from '../utils/journalUnrealizedDisplay';
 import type { LockedTradePlan } from '../constants/aiJournal';
 import type { ScoringResultV3 } from '../services/scorerV3';
 import type { ScoringResultV4 } from '../services/scorerV4';
-import type { FundingState } from '../constants/scoring';
-import type { SqueezeRiskResult } from '../types/squeezeRisk';
-import { evaluatePositionV41 } from '../services/v41/positionAdvisorV41';
-import { NEUTRAL_PROTECTION } from '../services/v41/protectionLayer';
-import { useV41Store } from '../store/useV41Store';
 import {
   logJournalLiveSync,
   resolveJournalMarkPriceSource,
@@ -33,23 +24,6 @@ import { useTradeStore } from '../store/useTradeStore';
 export function isV41JournalEntry(entry: AiTradeJournalEntry): boolean {
   const scorerVersion = entry.scoring.scorerVersion as string | undefined;
   return scorerVersion === 'v41' || entry.tags?.includes('v41');
-}
-
-function buildV41OpenPositionFromJournal(
-  entry: AiTradeJournalEntry,
-  leverage: number,
-) {
-  return {
-    entryPrice: entry.market.entryPrice,
-    direction: entry.scoring.direction,
-    size: entry.plan.sizeActual,
-    leverage: leverage,
-    sl: entry.plan.slActual,
-    tp1: entry.plan.tp1Actual,
-    tp2: entry.plan.tp2,
-    tp3: entry.plan.tp3,
-    openedAt: entry.timestamp,
-  };
 }
 
 export function buildMarkPricesFromSignalRows(rows: SignalRow[]): Record<string, number> {
@@ -130,20 +104,10 @@ export function useJournalMarketSync(input: {
     signalRows,
     v41Rows = [],
     leverage = 5,
-    scorerVersion,
-    scoringResultV4,
-    scoringResultV3,
-    lockedPlan,
   } = input;
 
   const markBySymbol = useJournalMarkPrices(signalRows, v41Rows);
 
-  const signalRowsRef = useRef(signalRows);
-  const v41RowsRef = useRef(v41Rows);
-  signalRowsRef.current = signalRows;
-  v41RowsRef.current = v41Rows;
-
-  const v41SymbolStates = useV41Store((s) => s.symbolStates);
   const esmBridge = useTradeStore((s) => s.esmBridge);
 
   const [scanGeneration, setScanGeneration] = useState(() => getScanMarkGeneration());
@@ -172,87 +136,14 @@ export function useJournalMarketSync(input: {
   }, [pnlBreakdownById]);
 
   const advisorLabelById = useMemo(() => {
-    const liveSignalRows = signalRowsRef.current;
-    const liveV41Rows = v41RowsRef.current;
-    const liveRowsBySymbol = new Map<string, SignalRow>();
-    for (const row of liveSignalRows) {
-      liveRowsBySymbol.set(row.symbol, row);
-    }
-
     const map: Record<string, string> = {};
     for (const entry of entries) {
       if (entry.outcome.status !== 'OPEN') continue;
-
-      const liveMark = resolveJournalLiveMark(markBySymbol, entry.symbol);
-      const mark =
-        liveMark ??
-        resolveJournalMarketPrice(entry, markBySymbol);
-      if (mark == null || !Number.isFinite(mark)) continue;
-
-      if (isV41JournalEntry(entry)) {
-        const v41Row = liveV41Rows.find((row) => row.symbol === entry.symbol);
-        const lastSnapshot =
-          v41Row?.snapshot ??
-          useV41Store.getState().getSymbolState(entry.symbol).lastSnapshot;
-        if (lastSnapshot) {
-          const result = evaluatePositionV41({
-            snapshot: lastSnapshot,
-            protection: v41Row?.protection ?? NEUTRAL_PROTECTION,
-            openPosition: buildV41OpenPositionFromJournal(entry, leverage),
-            markPrice: mark,
-            earlyWarning: v41Row?.earlyWarning,
-            reversalState: v41Row?.reversalState,
-            momentum: v41Row?.momentum,
-            exhaustion: v41Row?.exhaustion,
-          });
-          map[entry.id] = enrichAdvisorLabelWithPartial(entry, result.label);
-        } else {
-          map[entry.id] = 'V4.1 — đang theo dõi';
-        }
-        continue;
-      }
-
-      const signalRow = liveRowsBySymbol.get(entry.symbol) ?? null;
-      const entryScorerVersion = resolveScorerVersionForEntry(entry, scorerVersion);
-
-      let currentFundingState: FundingState | undefined;
-      let currentSqueezeRisk: SqueezeRiskResult | null | undefined;
-      if (entryScorerVersion === 'v4') {
-        currentFundingState =
-          signalRow?.l6Detail?.fundingState ??
-          (entry.symbol === signalRow?.symbol ? scoringResultV4?.l6Detail?.fundingState : undefined);
-        currentSqueezeRisk =
-          signalRow?.squeezeRisk ??
-          (entry.symbol === signalRow?.symbol ? scoringResultV4?.squeezeRisk ?? null : null);
-      }
-
-      const ctx = buildCloseAdvisorContext({
-        entry,
-        markPrice: mark,
-        scorerVersion: entryScorerVersion,
-        signalRow,
-        scoringResultV4: entryScorerVersion === 'v4' ? scoringResultV4 : null,
-        scoringResultV3: entryScorerVersion === 'v3' ? scoringResultV3 : null,
-        lockedPlan,
-        currentFundingState,
-        currentSqueezeRisk,
-      });
-      map[entry.id] = enrichAdvisorLabelWithPartial(entry, ctx.recommendationLabel);
+      map[entry.id] =
+        entry.strategySource === 'AUTO' ? 'Tự động, SL chạy theo giá' : 'Tự dừng khi ngược xu hướng';
     }
     return map;
-  }, [
-    entries,
-    markBySymbol,
-    scanGeneration,
-    scorerVersion,
-    scoringResultV4,
-    scoringResultV3,
-    lockedPlan,
-    leverage,
-    signalRows,
-    v41Rows,
-    v41SymbolStates,
-  ]);
+  }, [entries]);
 
   useEffect(() => {
     const openRows = entries.filter((e) => e.outcome.status === 'OPEN');

@@ -19,6 +19,7 @@ import {
   resolveJournalUlReviewRecommendationColor,
 } from '../../utils/journalRecommendationDisplay';
 import { getEsmSnapshotForSymbol, type EsmBridgeState } from '../../store/esmBridgeTypes';
+import { useAutoStopLoss } from '../../store/useAutoTradeStore';
 import { EsmRecommendationCell } from './EsmRecommendationCell';
 
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
@@ -43,6 +44,7 @@ function formatJournalTime(ts: number): string {
 }
 
 function sourceLabel(entry: AiTradeJournalEntry): string {
+  if (entry.strategySource === 'AUTO') return 'AUTO';
   const v = entry.scoring.scorerVersion as string | undefined;
   if (v === 'unified') return '⭐ V4+V4.1';
   if (v === 'v41') return 'V4.1';
@@ -78,6 +80,7 @@ export function JournalTradeMobileCard({
   onCancelPending,
 }: JournalTradeMobileCardProps) {
   const sym = entry.symbol as AppTradeSymbol;
+  const stopLoss = useAutoStopLoss(entry.id) ?? entry.plan.slActual;
   const isOpen = entry.outcome.status === 'OPEN';
   const isPending = entry.outcome.status === 'PENDING';
   const isLong = entry.scoring.direction === 'LONG';
@@ -157,6 +160,14 @@ export function JournalTradeMobileCard({
         <View style={styles.priceCell}>
           <Text style={styles.priceLabel}>{vi.journal.colEntry}</Text>
           <Text style={styles.priceValue}>{formatUsdPrice(sym, entry.market.entryPrice)}</Text>
+        </View>
+        <View style={styles.priceCell}>
+          <Text style={styles.priceLabel}>SL</Text>
+          <Text style={styles.priceValue}>{formatUsdPrice(sym, stopLoss || null)}</Text>
+        </View>
+        <View style={styles.priceCell}>
+          <Text style={styles.priceLabel}>TP</Text>
+          <Text style={styles.priceValue}>{formatUsdPrice(sym, entry.plan.tp1Actual || null)}</Text>
         </View>
         <View style={styles.priceCell}>
           <Text style={styles.priceLabel}>{vi.journal.colCurrentExit}</Text>

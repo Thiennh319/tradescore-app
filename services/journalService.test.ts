@@ -469,10 +469,29 @@ describe('journalService', () => {
         exitTimestamp: Date.now() + 3000,
       }),
     });
-    const history = rebuildAccountHistoryFromJournal([e1, e2]);
+    const history = rebuildAccountHistoryFromJournal([e1, e2], 33);
     expect(history).toHaveLength(2);
     expect(history[0].value).toBe(34);
     expect(history[1].value).toBe(33);
+  });
+
+  it('keeps every PnL when trades overlap', () => {
+    const now = Date.now();
+    const overlapping = [5.79, 6.81].map((pnlUSDT, i) =>
+      sampleEntry({
+        id: `o${i}`,
+        accountSizeAtEntry: 52.88,
+        outcome: outcomeFromClose({
+          exitPrice: 5.2,
+          pnlUSDT,
+          pnlPct: 6,
+          entryTimestamp: now,
+          exitTimestamp: now + 1000 * (i + 1),
+        }),
+      }),
+    );
+    const history = rebuildAccountHistoryFromJournal(overlapping, 65.48);
+    expect(history.map((h) => h.value)).toEqual([58.67, 65.48]);
   });
 
   it('computeEquityCurveStats calculates drawdown and progress', () => {
@@ -498,7 +517,7 @@ describe('journalService', () => {
           exitTimestamp: Date.now() + 2000,
         }),
       }),
-    ]);
+    ], 28);
     const stats = computeEquityCurveStats(history, 100);
     expect(stats?.startValue).toBe(32);
     expect(stats?.currentValue).toBe(28);
@@ -516,7 +535,7 @@ describe('journalService', () => {
           entryTimestamp: Date.now(),
         }),
       }),
-    ]);
+    ], 100);
     const data = buildEquityCurveData(history);
     expect(data?.chartPoints).toHaveLength(1);
     expect(data?.targetLine).toBe(100);

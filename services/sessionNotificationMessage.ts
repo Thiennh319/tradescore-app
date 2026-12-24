@@ -1,12 +1,10 @@
-import type { AppTradeSymbol } from '../constants/scoring';
 import { symbolLabelVi, vi } from '../constants/vi';
 
 export interface SessionCheckSummary {
   time: Date;
   setups: Array<{
-    symbol: AppTradeSymbol;
+    symbol: string;
     direction: 'LONG' | 'SHORT';
-    score: number;
   }>;
   openTradeCount: number;
 }
@@ -29,7 +27,7 @@ export function buildSessionCheckMessage(
     summary.setups.length > 0
       ? summary.setups
           .slice(0, 3)
-          .map((s) => `${symbolLabelVi(s.symbol)} ${s.direction} ${s.score.toFixed(1)}đ`)
+          .map((s) => `${symbolLabelVi(s.symbol)} ${s.direction}`)
           .join(' · ')
       : vi.notify.noSetup;
 

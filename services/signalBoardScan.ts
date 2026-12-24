@@ -86,6 +86,7 @@ import {
   type CVDPoint,
 } from './indicators';
 import { buildRuleAuditSnapshot } from './ruleAuditSnapshotBuilder';
+import { percentChange, rememberMarketContext } from './marketContextCache';
 import {
   populateRuleAuditSnapshot,
   type RuleAuditPopulateInput,
@@ -1306,6 +1307,15 @@ export async function scanSignalSymbol(
     }
 
     const l1Layer = v4Final.layers.find((layer) => layer.layer === 1);
+    rememberMarketContext(symbol, {
+      cvdValue: cvdValue ?? 0,
+      cvdTrend: cvdTrend ?? 'FLAT',
+      volumeRatio: getVolumeRatio(klines1h),
+      btcChangePct: analysisInputV4.btc24hChangePct ?? 0,
+      fundingRate: analysisInputV4.fundingRate,
+      topLSRatio,
+      oiChangePct: percentChange(analysisInputV4.oiCurrent, analysisInputV4.oiPrevious),
+    });
     const ruleAuditSnapshot = wireRuleAuditSnapshot({
       analysisInputV4,
       directionV4,

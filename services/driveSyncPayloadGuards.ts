@@ -59,6 +59,11 @@ export function capitalRemoteHasMeaningfulData(data: unknown): boolean {
   return false;
 }
 
+function autoTradeCount(data: unknown): number {
+  const trades = (data as { trades?: unknown } | null)?.trades;
+  return Array.isArray(trades) ? trades.length : 0;
+}
+
 export function isPositionsPayloadEmpty(data: unknown): boolean {
   if (data == null || typeof data !== 'object') return true;
   const p = data as PositionsDrivePayload;
@@ -121,6 +126,8 @@ export function isLocalDrivePayloadEmpty(fileName: DriveFileName, data: unknown)
     case DRIVE_FILE_NAMES.journal:
     case DRIVE_FILE_NAMES.v41Sessions:
       return Array.isArray(data) && data.length === 0;
+    case DRIVE_FILE_NAMES.autoTrade:
+      return autoTradeCount(data) === 0;
     case DRIVE_FILE_NAMES.positions:
       return isPositionsPayloadEmpty(data);
     case DRIVE_FILE_NAMES.capital:
@@ -135,6 +142,8 @@ export function remoteDrivePayloadHasData(fileName: DriveFileName, data: unknown
     case DRIVE_FILE_NAMES.journal:
     case DRIVE_FILE_NAMES.v41Sessions:
       return Array.isArray(data) && data.length >= 1;
+    case DRIVE_FILE_NAMES.autoTrade:
+      return autoTradeCount(data) > 0;
     case DRIVE_FILE_NAMES.positions:
       return positionsPayloadHasData(data);
     case DRIVE_FILE_NAMES.capital:

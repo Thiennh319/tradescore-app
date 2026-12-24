@@ -1,4 +1,6 @@
 import { CAPITAL_RATIOS } from '../constants/capitalManagement';
+import { AUTO_TRADE_ROUND_TRIP_COST } from './autoTrade/config';
+import { getMarketContext } from './marketContextCache';
 import type { SkipReason, LayerResult, AppSettings, TradePlan, ScorerVersion, FundingState } from '../constants/scoring';
 import { computePositionPnl } from '../utils/positionPnl';
 import type { L6DetailV4 } from './scorerV4';
@@ -1189,7 +1191,9 @@ export function computeTradePnl(
     remainingPnlUSDT = snap.pnlUsdt ?? 0;
   }
 
-  const pnlUSDT = partialRealized + remainingPnlUSDT;
+  // Lệnh tự động ghi lãi/lỗ sau phí; lệnh nhập tay giữ cách tính cũ.
+  const cost = entry.strategySource === 'AUTO' ? sizeOriginal * lev * AUTO_TRADE_ROUND_TRIP_COST : 0;
+  const pnlUSDT = partialRealized + remainingPnlUSDT - cost;
   const pnlPct =
     sizeOriginal > 0 ? (pnlUSDT / sizeOriginal) * 100 : 0;
   return {
@@ -1897,7 +1901,7 @@ export function buildSnapshotsFromSignalRow(input: {
       cvdTrend: row.cvdTrend,
       fundingRate: row.fundingRate,
       topLSRatio: row.topLSRatio,
-      volumeRatio: 1,
+      ...getMarketContext(row.symbol),
       btcChangePct: row.change24h,
       settings: input.settings,
     }),
@@ -1976,20 +1980,31 @@ function closedTradesForHistory(journal: AiTradeJournalEntry[]): AiTradeJournalE
     });
 }
 
-/** Tái tạo accountHistory từ journal (đóng lệnh / sửa PnL). */
+/**
+ * Tái tạo accountHistory từ journal, neo điểm cuối vào vốn hiện tại rồi trừ lùi từng lệnh.
+ * Không dùng accountSizeAtEntry: các lệnh mở cùng lúc có cùng vốn lúc vào, nên lấy vốn đó
+ * cộng PnL sẽ làm mất lãi/lỗ của những lệnh đã đóng trong khoảng giữa.
+ */
 export function rebuildAccountHistoryFromJournal(
   journal: AiTradeJournalEntry[],
+  currentCapital: number,
 ): AccountHistoryPoint[] {
-  return closedTradesForHistory(journal).map((entry) => {
-    const pnlUSDT = entry.outcome.pnlUSDT ?? 0;
-    return {
-      timestamp: entry.outcome.exitTimestamp ?? entry.timestamp,
-      value: Math.max(0, entry.accountSizeAtEntry + pnlUSDT),
-      tradeId: entry.id,
-      pnlUSDT,
-      symbol: entry.symbol,
-    };
-  });
+  let value = currentCapital;
+  return closedTradesForHistory(journal)
+    .reverse()
+    .map((entry) => {
+      const pnlUSDT = entry.outcome.pnlUSDT ?? 0;
+      const point: AccountHistoryPoint = {
+        timestamp: entry.outcome.exitTimestamp ?? entry.timestamp,
+        value: Math.max(0, Math.round(value * 100) / 100),
+        tradeId: entry.id,
+        pnlUSDT,
+        symbol: entry.symbol,
+      };
+      value -= pnlUSDT;
+      return point;
+    })
+    .reverse();
 }
 
 export function computeEquityCurveStats(

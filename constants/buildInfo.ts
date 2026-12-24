@@ -2,10 +2,14 @@
 import { BUILD_DATE_YMD } from './buildDate.generated';
 
 export const BUILD_INFO = {
-  version: '1.0.8',
+  version: '2.0.4',
   /** Set at build via scripts/stamp-build-date.mjs (Asia/Ho_Chi_Minh YYYY-MM-DD). */
   buildDate: BUILD_DATE_YMD,
   changelog: [
+    'V2.0.4: giữ nhịp chạy mỗi phút khi app ở nền trên máy Samsung',
+    'V2.0.3: lệnh AUTO bỏ TP cố định, dùng SL chạy theo giá 4 ATR để chốt khi giá quay đầu',
+    'V2.0.2: bảng tín hiệu hiển thị quy tắc AUTO của 8 cặp, bỏ bảng điểm V3/V4 và tab Tổng hợp, tạm ẩn V4.1',
+    'V2.0.1: mobile tự vào lệnh và tự chốt lời/lỗ (mô phỏng, không gửi lệnh Binance), tự hủy/đóng mọi lệnh ngược xu hướng EMA50/EMA200, đồng bộ sang web; sửa số vốn khi nhiều lệnh mở cùng lúc',
     'NEAR SHORT V4: S1 L3≥1.5 hard (NEAR-only) + S3 L3≥2 nhãn tín hiệu mạnh',
     'Ambiguity threshold 2.5 (V3+V4, 4 coin) + Signal Board U1 (1 nút active / mờ khi ambiguous)',
     'Rebuild APK + Web EXE v1.0.8 (buildDate từ stamp lúc build)',

@@ -21,7 +21,6 @@ import { RADIUS, SPACING } from '../../constants/theme';
 import type { SignalRow } from '../../hooks/useSignalBoard';
 import { computeTradePnl } from '../../services/journalService';
 import {
-  advisorActionCompactLabel,
   buildCloseAdvisorContext,
   followedAdvisorFromManualReason,
   MANUAL_EXIT_REASON_OPTIONS,
@@ -53,27 +52,6 @@ interface CloseTradeModalProps {
   signalRow?: SignalRow | null;
   onClose: () => void;
   onConfirm: (result: CloseTradeResult) => void;
-}
-
-function advisorBoxStyle(action: PositionAdvisorActionAtExit) {
-  if (action === 'HOLD_STRONG' || action === 'HOLD_CONDITIONAL') {
-    return { borderColor: COLORS.bullish, backgroundColor: 'rgba(14, 203, 129, 0.08)' };
-  }
-  if (
-    action === 'PARTIAL_CLOSE_30' ||
-    action === 'PARTIAL_TP1' ||
-    action === 'MOVE_SL_BE' ||
-    action === 'MOVE_SL_TIGHTER'
-  ) {
-    return { borderColor: '#F0B90B', backgroundColor: 'rgba(240, 185, 11, 0.08)' };
-  }
-  if (action === 'CLOSE_NOW' || action === 'CLOSE_URGENT') {
-    return { borderColor: COLORS.bearish, backgroundColor: 'rgba(246, 70, 93, 0.08)' };
-  }
-  if (action === 'FUNDING_REVERSAL' || action === 'SQUEEZE_ALERT') {
-    return { borderColor: '#F97316', backgroundColor: 'rgba(249, 115, 22, 0.08)' };
-  }
-  return { borderColor: COLORS.border, backgroundColor: COLORS.background };
 }
 
 export function CloseTradeModal({
@@ -132,8 +110,8 @@ export function CloseTradeModal({
       : entry.market.priceAtAnalysis ?? entry.market.entryPrice;
   const pnl = computeTradePnl(entry, exitPrice, leverage);
   const advisorAction = advisorContext?.positionAdvisorActionAtExit ?? 'NO_ACTIVE_ADVISOR';
-  const advisorLabel = advisorActionCompactLabel(advisorAction);
-  const advisorStyle = advisorBoxStyle(advisorAction);
+
+
 
   const needsOtherText = selectedReason === 'OTHER';
   const otherValid = !needsOtherText || otherText.trim().length > 0;
@@ -175,14 +153,6 @@ export function CloseTradeModal({
             <Text style={styles.pnl}>
               PnL: {formatSignedUsdt(pnl.pnlUSDT)} ({formatSignedPercent(pnl.pnlPct)} ROE)
             </Text>
-
-            <View style={[styles.advisorBox, advisorStyle]}>
-              <Text style={styles.advisorTitle}>App đang khuyến nghị:</Text>
-              <Text style={styles.advisorLabel}>{advisorLabel}</Text>
-              {advisorContext?.recommendationLabel ? (
-                <Text style={styles.advisorSub}>{advisorContext.recommendationLabel}</Text>
-              ) : null}
-            </View>
 
             <Text style={styles.fieldLabel}>Lý do đóng lệnh: (chọn 1)</Text>
             {MANUAL_EXIT_REASON_OPTIONS.map((opt) => (
@@ -268,29 +238,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 4,
     marginBottom: SPACING.md,
-  },
-  advisorBox: {
-    borderWidth: 1,
-    borderRadius: RADIUS.sm,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    gap: 4,
-  },
-  advisorTitle: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.textMuted,
-    textTransform: 'uppercase',
-  },
-  advisorLabel: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-  },
-  advisorSub: {
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    marginTop: 2,
   },
   fieldLabel: {
     fontSize: 11,

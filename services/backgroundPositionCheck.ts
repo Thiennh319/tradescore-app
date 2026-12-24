@@ -1,19 +1,17 @@
 /**
- * Background position advisor check — dùng expo-background-task (Expo SDK 56).
+ * Nhịp dự phòng cho tự động trade khi dịch vụ nền bị tắt — dùng expo-background-task (Expo SDK 56).
  * Thay cho expo-background-fetch (deprecated); minimumInterval tính bằng phút, tối thiểu 15.
  */
 import * as BackgroundTask from 'expo-background-task';
 import * as TaskManager from 'expo-task-manager';
-import { runPositionAdvisorAlerts } from './positionAdvisorAlertRunner';
+import { runAutoTrade } from './autoTrade/runner';
 
 export const BACKGROUND_POSITION_TASK = 'gd1-position-check';
 
 TaskManager.defineTask(BACKGROUND_POSITION_TASK, async () => {
   try {
-    const { sent } = await runPositionAdvisorAlerts();
-    return sent
-      ? BackgroundTask.BackgroundTaskResult.Success
-      : BackgroundTask.BackgroundTaskResult.Success;
+    await runAutoTrade();
+    return BackgroundTask.BackgroundTaskResult.Success;
   } catch (err) {
     console.error('[backgroundPositionCheck] task lỗi:', err);
     return BackgroundTask.BackgroundTaskResult.Failed;

@@ -167,8 +167,6 @@ export function useSignalBoard(
         await fillPendingOrdersAtPrices(prices);
       }
       useTradeStore.getState().checkPlanExpiry();
-      const { runLockedPlanHealthCheck } = await import('../services/lockedPlanHealthWork');
-      await runLockedPlanHealthCheck(next);
     } finally {
       setLoading(false);
       runningRef.current = false;

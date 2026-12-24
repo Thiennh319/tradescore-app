@@ -31,6 +31,7 @@ import {
 } from '../../services/v41/reversalTradeSetup';
 import type { KlineV41 } from '../../services/v41/indicators';
 import { useReversalStore } from '../../store/useReversalStore';
+import { getMarketContext } from '../../services/marketContextCache';
 import { useTradeStore } from '../../store/useTradeStore';
 import { useV41Store } from '../../store/useV41Store';
 import {
@@ -282,6 +283,7 @@ function SignalCardV41({ row, quote }: SignalCardV41Props) {
     const market = buildMarketSnapshot({
       entryPrice,
       priceAtAnalysis: currentPrice ?? entryPrice,
+      ...getMarketContext(symbol),
     });
 
     const scoring = buildScoringSnapshot({
@@ -363,6 +365,7 @@ function SignalCardV41({ row, quote }: SignalCardV41Props) {
     const market = buildMarketSnapshot({
       entryPrice,
       priceAtAnalysis: currentPrice ?? entryPrice,
+      ...getMarketContext(symbol),
     });
 
     const scoring = buildScoringSnapshot({

@@ -6,13 +6,6 @@ const TASK_NAME = 'TradeScorePeriodicScan';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function formatNotificationDesc(setupCount: number, rowCount: number): string {
-  if (setupCount > 0) {
-    return `Quét ${rowCount} cặp · ${setupCount} setup đủ điểm · cập nhật mỗi phút`;
-  }
-  return `Quét ${rowCount} cặp · cập nhật mỗi phút`;
-}
-
 async function periodicScanLoop(): Promise<void> {
   await new Promise<void>(async () => {
     while (BackgroundService.isRunning()) {
@@ -20,7 +13,7 @@ async function periodicScanLoop(): Promise<void> {
         const result = await runPeriodicTradingWork(new Date());
         if (result) {
           await BackgroundService.updateNotification({
-            taskDesc: formatNotificationDesc(result.setupCount, result.rowCount),
+            taskDesc: `Tự động trade · theo dõi ${result.rowCount} cặp · cập nhật mỗi phút`,
           });
         }
       } catch (error) {
@@ -38,13 +31,13 @@ export async function startForegroundScanService(): Promise<void> {
   await BackgroundService.start(periodicScanLoop, {
     taskName: TASK_NAME,
     taskTitle: 'TradeScore',
-    taskDesc: 'Đang quét tín hiệu mỗi phút…',
+    taskDesc: 'Tự động trade đang chạy…',
     taskIcon: {
       name: 'ic_launcher',
       type: 'mipmap',
     },
     color: '#F0B90B',
-    foregroundServiceType: ['dataSync'],
+    foregroundServiceType: ['specialUse'],
   });
 }
 

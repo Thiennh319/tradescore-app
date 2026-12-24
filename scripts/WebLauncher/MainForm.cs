@@ -17,12 +17,14 @@ internal sealed class MainForm : Form
     {
         "journal",
         "market-raw",
+        "auto-trade",
     };
 
     private static readonly HashSet<string> SafePrefixes = new(StringComparer.Ordinal)
     {
         "journal",
         "market_raw",
+        "auto_trade",
     };
 
     public MainForm(string startUrl, string userDataDir, string appRoot)

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
+import { SHOW_V41_TAB } from '../constants/platformUi';
 import { SCAN_INTERVAL_MS } from '../constants/scanSchedule';
 import { isBinanceTrafficBlocked } from '../services/binanceApi';
-import { scanUnified } from '../services/scanUnified';
 import { notifyScanMarkPricesUpdated } from './scanMarkPriceBus';
 import { useResumeableBinanceInterval } from './useResumeableBinanceInterval';
 import { buildRc3ViewModelsFromScan } from '../services/v41/rc3/buildRc3ViewModel';
@@ -17,7 +17,7 @@ type ScanV3V4Fn = (force?: boolean) => void | Promise<void>;
 const DEFAULT_SYMBOLS: string[] = [...DEFAULT_SCAN_SYMBOLS_V41];
 
 /**
- * Một nhịp quét 60s cho toàn app — V3/V4 → V4.1 → ViewModel RC3 → Tổng hợp.
+ * Một nhịp quét 60s cho toàn app — giá và dữ liệu thị trường, rồi V4.1 (khi không ẩn).
  * ViewModel build tại biên scan (Task 10) — UI chỉ nhận cards.
  * Interval pauses while Binance 429/418 gate is active.
  */
@@ -51,13 +51,14 @@ export function useUnifiedAppScan(
     setV41Loading(true);
     try {
       await Promise.resolve(scanV3V4Ref.current(force));
-      const v41Result = await scanV41(symbolsRef.current);
-      setV41Rows(v41Result);
-      setV41Cards(buildRc3ViewModelsFromScan(v41Result));
+      if (SHOW_V41_TAB) {
+        const v41Result = await scanV41(symbolsRef.current);
+        setV41Rows(v41Result);
+        setV41Cards(buildRc3ViewModelsFromScan(v41Result));
+      }
       notifyScanMarkPricesUpdated();
       const scannedAt = Date.now();
       setV41LastScannedAt(scannedAt);
-      await scanUnified(symbolsRef.current);
       lastUnifiedRef.current = scannedAt;
     } finally {
       runningRef.current = false;

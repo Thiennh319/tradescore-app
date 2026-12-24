@@ -268,7 +268,7 @@ function migrateOutcome(raw: unknown): TradeOutcome {
 }
 
 function migrateStrategySource(raw: unknown): StrategySource | undefined {
-  if (raw === 'V3' || raw === 'V4' || raw === 'CVDX' || raw === 'MANUAL') return raw;
+  if (raw === 'V3' || raw === 'V4' || raw === 'CVDX' || raw === 'MANUAL' || raw === 'AUTO') return raw;
   return undefined;
 }
 

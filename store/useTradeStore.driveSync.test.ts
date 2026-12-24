@@ -250,3 +250,41 @@ describe('useTradeStore capital Drive sync', () => {
     expect(syncOnActionMock).toHaveBeenCalledWith('CAPITAL_UPDATED');
   });
 });
+
+describe('capital after closing trades', () => {
+  it('adds the PnL of overlapping trades, keeps manual edits, and applies corrections', async () => {
+    const { useTradeStore } = await import('./useTradeStore');
+    const { buildMarketSnapshot, buildScoringSnapshot, buildPlanSnapshot } = await import(
+      '../services/journalService'
+    );
+    const store = () => useTradeStore.getState();
+    await store().updateCapital(50);
+    const add = (symbol: string) =>
+      store().addTradeEntry(
+        symbol,
+        buildMarketSnapshot({ entryPrice: 100, priceAtAnalysis: 100 }),
+        buildScoringSnapshot({
+          totalScore: 1, direction: 'LONG', layers: [], mandatoryViolations: [], decision: 'x',
+        }),
+        buildPlanSnapshot({ tradePlan: null, entryPrice: 100, stopLoss: 90, sizeActual: 10 }),
+      );
+    await add('SOLUSDT');
+    await add('BNBUSDT');
+    const [a, b] = ['SOLUSDT', 'BNBUSDT'].map(
+      (s) => store().aiTradeJournal.find((e) => e.symbol === s)!,
+    );
+    const close = (id: string, exitPrice: number) =>
+      store().closeTradeEntry(id, { exitPrice, exitTimestamp: Date.now(), exitReason: 'MANUAL_CLOSE' });
+
+    await close(a!.id, 110);
+    expect(store().settings.accountSize).toBe(55);
+    await store().updateCapital(70);
+    await close(b!.id, 96);
+    expect(store().settings.accountSize).toBe(68);
+    expect(store().capitalManagement.currentCapital).toBe(68);
+    expect(store().accountHistory.map((h) => h.value)).toEqual([70, 68]);
+
+    await store().updateTradeOutcome(b!.id, { pnlUSDT: -1 });
+    expect(store().settings.accountSize).toBe(69);
+  });
+});

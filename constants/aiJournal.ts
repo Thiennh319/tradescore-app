@@ -88,7 +88,7 @@ export type CvdTrend = 'UP' | 'DOWN' | 'FLAT';
 export type JournalDirection = 'LONG' | 'SHORT';
 
 /** Nguồn chiến lược lúc ghi journal — từ màn hình / engine khởi tạo lệnh. */
-export type StrategySource = 'V3' | 'V4' | 'CVDX' | 'MANUAL';
+export type StrategySource = 'V3' | 'V4' | 'CVDX' | 'MANUAL' | 'AUTO';
 export type TradeOutcomeStatus =
   | 'OPEN'
   | 'WIN'

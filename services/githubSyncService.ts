@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import { uploadFiles, downloadFile } from './githubSync';
 import { persistSetJson, persistGetJson, persistRemoveItem } from './persistStorage';
 import { getDriveSyncStoreBridge } from './driveSyncStoreBridge';
+import { isAutoTradeState, useAutoTradeStore } from '../store/useAutoTradeStore';
 import {
   loadPersistedSignalBoard,
   savePersistedSignalBoard,
@@ -102,6 +103,10 @@ export function getSyncState(): SyncState {
 
 async function getLocalData(fileName: DriveFileName): Promise<unknown> {
   try {
+    if (fileName === DRIVE_FILE_NAMES.autoTrade) {
+      await useAutoTradeStore.getState().hydrate();
+      return useAutoTradeStore.getState().state;
+    }
     const bridge = getDriveSyncStoreBridge();
     if (bridge) {
       switch (fileName) {
@@ -200,6 +205,7 @@ const EMPTY_PUSH_GUARD_FILES: ReadonlySet<DriveFileName> = new Set([
   DRIVE_FILE_NAMES.positions,
   DRIVE_FILE_NAMES.capital,
   DRIVE_FILE_NAMES.v41Sessions,
+  DRIVE_FILE_NAMES.autoTrade,
 ]);
 
 /**
@@ -212,6 +218,11 @@ async function restoreApkFromRemote(
   remoteData: unknown,
   meta: { lastUpdated?: string; deviceId?: 'APK' | 'WEB' },
 ): Promise<boolean> {
+  if (fileName === DRIVE_FILE_NAMES.autoTrade) {
+    if (!isAutoTradeState(remoteData)) return false;
+    await useAutoTradeStore.getState().save(remoteData);
+    return true;
+  }
   const bridge = getDriveSyncStoreBridge();
   if (!bridge) {
     console.warn(`[DriveSync] Empty-push guard: no bridge — cannot restore ${fileName}`);
@@ -338,6 +349,9 @@ async function buildFilePayload(fileName: DriveFileName): Promise<FilePayloadRes
   const data = await getLocalData(fileName);
 
   if (data === null) {
+    if (fileName === DRIVE_FILE_NAMES.autoTrade) {
+      return { kind: 'skip', fileName };
+    }
     if (fileName === DRIVE_FILE_NAMES.signalBoard) {
       console.log('[DriveSync] Signal board chưa quét — bỏ qua upload');
       return { kind: 'skip', fileName };
@@ -760,6 +774,16 @@ async function applyToLocalStore(
         return 0;
       }
 
+      case DRIVE_FILE_NAMES.autoTrade: {
+        if (!isWebMirrorPull() || !isAutoTradeState(data)) return 0;
+        const store = useAutoTradeStore.getState();
+        await store.hydrate();
+        const local = useAutoTradeStore.getState().state;
+        if (local && local.lastRunAt === data.lastRunAt) return 0;
+        await store.save(data);
+        return 1;
+      }
+
       default:
         return 0;
     }
@@ -796,13 +820,14 @@ export async function pullFromDrive(): Promise<PullResult> {
   }): boolean => !downloadResult.success && !isNotFound(downloadResult);
 
   try {
-    const [journalResult, positionsResult, capitalResult, signalBoardResult, v41SessionsResult] =
+    const [journalResult, positionsResult, capitalResult, signalBoardResult, v41SessionsResult, autoTradeResult] =
       await Promise.all([
         downloadFile(DRIVE_FILE_NAMES.journal),
         downloadFile(DRIVE_FILE_NAMES.positions),
         downloadFile(DRIVE_FILE_NAMES.capital),
         downloadFile(DRIVE_FILE_NAMES.signalBoard),
         downloadFile(DRIVE_FILE_NAMES.v41Sessions),
+        downloadFile(DRIVE_FILE_NAMES.autoTrade),
       ]);
 
     const downloadResults = [
@@ -913,6 +938,20 @@ export async function pullFromDrive(): Promise<PullResult> {
       fileOutcomes.push('not_found');
     } else if (isNetworkFailure(v41SessionsResult)) {
       fileOutcomes.push('network_fail');
+    }
+
+    // File phụ: thiếu hoặc lỗi không làm hỏng trạng thái đồng bộ nhật ký/vốn.
+    if (autoTradeResult.success && autoTradeResult.data) {
+      try {
+        const wrapper: DriveFileWrapper<unknown> = JSON.parse(autoTradeResult.data);
+        const count = await applyToLocalStore(DRIVE_FILE_NAMES.autoTrade, wrapper.data, {
+          lastUpdated: wrapper.lastUpdated,
+          deviceId: wrapper.deviceId,
+        });
+        result.autoTradeUpdated = count > 0;
+      } catch (parseErr) {
+        console.error('[DriveSync] Auto trade parse error:', parseErr);
+      }
     }
 
     const allNotFound =

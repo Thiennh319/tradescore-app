@@ -9,6 +9,8 @@ import {
 import { isSessionNotificationsEnabled } from './notificationPreferences';
 import { fillPendingOrdersPersisted } from './periodicScanService';
 import { runPriceLevelMonitor } from './priceLevelMonitor';
+import { loadReadyPairs } from './autoTrade/boardView';
+import { runAutoTrade } from './autoTrade/runner';
 import { scanAllSignalRows } from './signalBoardScan';
 import { wireProductionEsmAfterScan } from './productionEsmBridge/productionEsmScanWiring';
 import { savePersistedSignalBoard } from './signalBoardPersist';
@@ -32,7 +34,6 @@ import { runWhaleRadarScanIfDue } from './whaleRadarScan';
 
 export interface PeriodicWorkResult {
   scannedAt: number;
-  setupCount: number;
   rowCount: number;
   timeframe: string;
 }
@@ -49,7 +50,7 @@ async function runSessionScanNotification(now: Date): Promise<boolean> {
   const enabled = await isSessionNotificationsEnabled();
   if (!enabled) return false;
 
-  const { journal, settings } = await loadPersistedPsychologyContext();
+  const { settings } = await loadPersistedPsychologyContext();
   const parts = getVietnamDateParts(now);
 
   const inWindow = shouldTriggerBackgroundSessionCheck(parts, settings);
@@ -60,21 +61,11 @@ async function runSessionScanNotification(now: Date): Promise<boolean> {
   const prevLock = await getBackgroundSessionLock();
   if (prevLock === lockKey) return false;
 
-  const timeframe = await loadPersistedTimeframe();
-  const [scoringPsychology, scanContext] = await Promise.all([
-    loadPersistedScoringPsychology(),
-    loadPersistedSignalScanContext(),
-  ]);
-  const rows = await scanAllSignalRows(timeframe, scoringPsychology, scanContext);
-  const setups = rows
-    .filter((r) => r.canEnter && !r.error)
-    .map((r) => ({
-      symbol: r.symbol,
-      direction: r.direction,
-      score: r.score,
-    }));
+  const setups = await loadReadyPairs(now.getTime());
 
-  const openTradeCount = journal.filter((e) => e.status === 'OPEN').length;
+  const openTradeCount = useTradeStore
+    .getState()
+    .aiTradeJournal.filter((e) => e.outcome.status === 'OPEN').length;
   const { title, body } = buildSessionCheckMessage({ time: now, setups, openTradeCount });
   let sent = false;
   if ((await getNativePermissionStatus()) === 'granted') {
@@ -124,13 +115,8 @@ export async function runSignalBoardScanPersist(now = new Date()): Promise<Perio
     await fillPendingOrdersAtPrices(prices);
   }
 
-  const { runLockedPlanHealthCheck } = await import('./lockedPlanHealthWork');
-  await runLockedPlanHealthCheck(rows);
-
-  const setupCount = rows.filter((r) => r.canEnter && !r.error).length;
   return {
     scannedAt,
-    setupCount,
     rowCount: rows.length,
     timeframe,
   };
@@ -140,15 +126,20 @@ export async function runSignalBoardScanPersist(now = new Date()): Promise<Perio
  * Chu kỳ 60s thống nhất: khớp lệnh chờ, cảnh báo giá, quét tín hiệu, thông báo phiên.
  */
 export async function runPeriodicTradingWork(now = new Date()): Promise<PeriodicWorkResult | null> {
+  try {
+    await runAutoTrade();
+  } catch (error) {
+    console.warn('[periodicTradingWork] auto trade failed:', error);
+  }
+
   await fillPendingOrdersPersisted();
   await runPriceLevelAlerts();
 
   try {
     const { useTradeStore } = await import('../store/useTradeStore');
     useTradeStore.getState().checkPlanExpiry();
-    await useTradeStore.getState().checkPositionAdvisorAlerts();
   } catch (error) {
-    console.warn('[periodicTradingWork] position advisor alerts failed:', error);
+    console.warn('[periodicTradingWork] plan expiry check failed:', error);
   }
 
   let scanResult: PeriodicWorkResult | null = null;

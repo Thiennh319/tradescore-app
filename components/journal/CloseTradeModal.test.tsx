@@ -80,9 +80,9 @@ describe('CloseTradeModal', () => {
     });
   });
 
-  it('Test 1: hiển thị đúng khuyến nghị HOLD_STRONG → 🟢 GIỮ LỆNH', () => {
+  it('Test 1: không hiển thị khuyến nghị của bộ chấm điểm cũ', () => {
     renderModal();
-    expect(screen.getByText('🟢 GIỮ LỆNH')).toBeTruthy();
+    expect(screen.queryByText('🟢 GIỮ LỆNH')).toBeNull();
   });
 
   it('Test 2: nút confirm disabled khi chưa chọn lý do', () => {

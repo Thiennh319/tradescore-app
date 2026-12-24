@@ -187,6 +187,7 @@ import {
   type SqueezeAtEntrySnapshot,
   type EquityCurveStats,
 } from '../services/journalService';
+import { fetchTickerPrice } from '../services/binanceApi';
 import { syncOnAction } from '../services/driveSyncService';
 import { applyPartialCloseToEntry } from '../services/partialClose';
 import { registerDriveSyncStoreBridge } from '../services/driveSyncStoreBridge';
@@ -339,6 +340,8 @@ export interface CloseTradeOptions {
   exitPrice: number;
   exitReason: TradeExitReason;
   exitTimestamp?: number;
+  /** Nhãn hiển thị riêng, thay cho nhãn suy ra từ exitReason. */
+  closeReason?: string;
   notes?: string;
   offlineClose?: boolean;
   fundingAtExit?: number | null;
@@ -405,6 +408,7 @@ export interface TradeStoreActions {
   ) => Promise<void>;
   closeLoss: (id: string, exitPrice: number) => Promise<void>;
   closeBreakeven: (id: string, exitPrice?: number) => Promise<void>;
+  addAutoTradeEntry: (entry: AiTradeJournalEntry) => Promise<void>;
   closeTradeEntry: (id: string, options: CloseTradeOptions) => Promise<void>;
   /** Chốt một phần lệnh OPEN — cập nhật size còn lại + partialCloses */
   applyPartialClose: (input: {
@@ -805,7 +809,7 @@ async function applyMergedSnapshotToStore(
 
   let history = merged.accountHistory ?? [];
   if (history.length === 0 && journalV2.length > 0) {
-    history = rebuildAccountHistoryFromJournal(journalV2);
+    history = rebuildAccountHistoryFromJournal(journalV2, merged.settings.accountSize);
   }
 
   set({
@@ -856,6 +860,16 @@ async function persistLockedPlan(
   await persistFullSnapshotFromState(getState());
 }
 
+/** Bảng phân tích có thể đang mở đồng coin khác, khi đó giá của nó không dùng được. */
+function analysisPriceFor(symbol: string, analysis: AnalysisSnapshot | null): number | undefined {
+  return analysis?.symbol === symbol ? analysis.price : undefined;
+}
+
+async function latestPriceFor(symbol: string): Promise<number | undefined> {
+  const ticker = await fetchTickerPrice(symbol).catch(() => null);
+  return ticker && !ticker.fromCache ? ticker.price : undefined;
+}
+
 function applySkippedPersist(
   setups: SkippedSetupEntry[],
 ): SkippedSetupEntry[] {
@@ -868,6 +882,19 @@ async function persistLegacyJournal(
 ): Promise<void> {
   await writeJson(STORAGE_KEYS.journal, journal);
   await persistFullSnapshotFromState(getState());
+}
+
+/** Lãi/lỗ của một lệnh đã được cộng vào vốn (chỉ tính khi lệnh đã đóng). */
+function realizedPnl(entry: AiTradeJournalEntry | undefined): number {
+  const status = entry?.outcome.status;
+  return status === 'WIN' || status === 'LOSS' || status === 'BREAKEVEN'
+    ? (entry?.outcome.pnlUSDT ?? 0)
+    : 0;
+}
+
+/** Cộng chênh lệch lãi/lỗ vào vốn hiện tại, nên lệnh chồng nhau và vốn nhập tay đều được giữ. */
+function capitalAfterPnl(capital: number, before: number, after: number): number {
+  return Math.max(0, Math.round((capital + after - before) * 100) / 100);
 }
 
 function triggerJournalDriveSync(): void {
@@ -1084,12 +1111,14 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
         ? { ...DEFAULT_PSYCHOLOGY_CHECKLIST, ...merged.psychologyChecklist }
         : psychologyChecklist;
 
-      let history = merged?.accountHistory ?? accountHistory ?? [];
-      if (history.length === 0 && journalV2.length > 0) {
-        history = rebuildAccountHistoryFromJournal(journalV2);
-        if (history.length > 0) {
-          void writeJson(AI_JOURNAL_STORAGE_KEYS.ACCOUNT_HISTORY, history);
-        }
+      // Luôn dựng lại: lịch sử lưu từ bản 1.0.8 trở về trước tính sai khi nhiều lệnh mở cùng lúc.
+      const rebuiltHistory = rebuildAccountHistoryFromJournal(journalV2, mergedSettings.accountSize);
+      const history =
+        rebuiltHistory.length > 0
+          ? rebuiltHistory
+          : (merged?.accountHistory ?? accountHistory ?? []);
+      if (rebuiltHistory.length > 0) {
+        void writeJson(AI_JOURNAL_STORAGE_KEYS.ACCOUNT_HISTORY, history);
       }
 
       // Khôi phục lockedPlan: ưu tiên key gd1_ (cùng origin); nếu thiếu (đổi port)
@@ -1454,7 +1483,12 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
 
   updateCapital: async (newAccountSize) => {
     const result = processAccountSizeUpdate(newAccountSize, get().settings);
+    const accountHistory = rebuildAccountHistoryFromJournal(
+      get().aiTradeJournal,
+      result.settings.accountSize,
+    );
     set({
+      accountHistory,
       settings: result.settings,
       capitalManagement: result.capitalManagement,
       milestoneUpgradePreview: result.milestoneUpgradePreview,
@@ -1526,6 +1560,16 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
     triggerJournalDriveSync();
     triggerPositionPlacedSync();
     return entry.id;
+  },
+
+  addAutoTradeEntry: async (entry) => {
+    const nextJournal = [...get().aiTradeJournal, entry];
+    const nextStats = refreshDailyStatsForEntry(nextJournal, get().dailyStats);
+    const persisted = applyJournalPersist(nextJournal, nextStats);
+    set(persisted);
+    await persistAiJournal(persisted.aiTradeJournal, nextStats, persisted.currentOpenDataTrade, get);
+    triggerJournalDriveSync();
+    triggerPositionPlacedSync();
   },
 
   placePendingOrder: async (
@@ -1756,6 +1800,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
   getSkippedStats: () => getSkippedStats(get().skippedSetups),
 
   updateTradeOutcome: async (id, outcome) => {
+    const previous = get().aiTradeJournal.find((e) => e.id === id);
     const nextJournal = get().aiTradeJournal.map((e) =>
       e.id === id ? { ...e, outcome: { ...e.outcome, ...outcome } } : e,
     );
@@ -1775,14 +1820,16 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
     let capitalManagement = get().capitalManagement;
     let milestoneUpgradePreview = get().milestoneUpgradePreview;
     if (isClosed && pnlChanged) {
-      nextHistory = rebuildAccountHistoryFromJournal(nextJournal);
-      if (nextHistory.length > 0) {
-        const newAccountSize = nextHistory[nextHistory.length - 1].value;
-        const capitalUpdate = processAccountSizeUpdate(newAccountSize, get().settings);
-        nextSettings = capitalUpdate.settings;
-        capitalManagement = capitalUpdate.capitalManagement;
-        milestoneUpgradePreview = capitalUpdate.milestoneUpgradePreview;
-      }
+      const newAccountSize = capitalAfterPnl(
+        get().settings.accountSize,
+        realizedPnl(previous),
+        realizedPnl(edited),
+      );
+      const capitalUpdate = processAccountSizeUpdate(newAccountSize, get().settings);
+      nextSettings = capitalUpdate.settings;
+      capitalManagement = capitalUpdate.capitalManagement;
+      milestoneUpgradePreview = capitalUpdate.milestoneUpgradePreview;
+      nextHistory = rebuildAccountHistoryFromJournal(nextJournal, nextSettings.accountSize);
     }
 
     set({
@@ -1802,6 +1849,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
           ])
         : Promise.resolve(),
     ]);
+    if (isClosed && pnlChanged) triggerPositionClosedSync();
   },
 
   closeTradeEntry: async (id, options) => {
@@ -1823,8 +1871,9 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
       breakeven: options.exitReason === 'BE_CLOSE',
       wasGracePeriodTriggered: entry.gracePeriodEverTriggered === true,
     });
-    const outcome = partialExitLabel
-      ? { ...outcomeBase, closeReason: partialExitLabel }
+    const closeReasonLabel = partialExitLabel ?? options.closeReason;
+    const outcome = closeReasonLabel
+      ? { ...outcomeBase, closeReason: closeReasonLabel }
       : outcomeBase;
 
     const state = get();
@@ -1862,12 +1911,16 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
     const nextStats = refreshDailyStatsForEntry(nextJournal, get().dailyStats);
     const persisted = applyJournalPersist(nextJournal, nextStats);
 
-    const nextHistory = rebuildAccountHistoryFromJournal(nextJournal);
-    const newAccountSize =
-      nextHistory.length > 0
-        ? nextHistory[nextHistory.length - 1].value
-        : Math.max(0, get().settings.accountSize + pnlUSDT);
+    const newAccountSize = capitalAfterPnl(
+      get().settings.accountSize,
+      realizedPnl(entry),
+      pnlUSDT,
+    );
     const capitalUpdate = processAccountSizeUpdate(newAccountSize, get().settings);
+    const nextHistory = rebuildAccountHistoryFromJournal(
+      nextJournal,
+      capitalUpdate.settings.accountSize,
+    );
 
     set({
       ...persisted,
@@ -1883,9 +1936,11 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
       persistCapitalSnapshot(capitalUpdate.settings, get().milestoneJournal),
     ]);
 
-    const legacyOpen = get().tradeJournal.find(
-      (e) => e.symbol === entry.symbol && e.status === 'OPEN',
-    );
+    // Lệnh tự động không có bản ghi legacy; lệnh legacy cùng coin là của người dùng.
+    const legacyOpen =
+      entry.strategySource === 'AUTO'
+        ? undefined
+        : get().tradeJournal.find((e) => e.symbol === entry.symbol && e.status === 'OPEN');
     if (legacyOpen?.id) {
       const closeReason: TradeCloseReason =
         options.exitReason === 'TP1_HIT'
@@ -2010,7 +2065,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
   importAiJournalBundle: async (journal, stats) => {
     const nextStats = stats ?? refreshDailyStatsForEntry(journal, []);
     const persisted = applyJournalPersist(journal, nextStats);
-    const nextHistory = rebuildAccountHistoryFromJournal(journal);
+    const nextHistory = rebuildAccountHistoryFromJournal(journal, get().settings.accountSize);
     set({ ...persisted, accountHistory: nextHistory });
     await Promise.all([
       persistAiJournal(persisted.aiTradeJournal, nextStats, persisted.currentOpenDataTrade, get),
@@ -2126,7 +2181,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
           entry.outcome.limitOrderPrice ?? entry.market.entryPrice ?? plan.limitOrderPrice;
         const fillPrice =
           marketPriceAtFill ??
-          get().analysisResults?.price ??
+          analysisPriceFor(plan.symbol, get().analysisResults) ??
           entry.market.entryPrice ??
           plan.limitOrderPrice;
         if (
@@ -2170,7 +2225,8 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
 
     const skipReason = mapCancelReasonToSkipReason(reason);
     const markPrice =
-      get().analysisResults?.price ??
+      (await latestPriceFor(plan.symbol)) ??
+      analysisPriceFor(plan.symbol, get().analysisResults) ??
       pendingEntry?.market.entryPrice ??
       entry?.market.entryPrice ??
       plan.limitOrderPrice;
@@ -2229,7 +2285,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
   checkPositionAdvisorAlerts: async () => {
     const state = get();
     const openTrades = state.aiTradeJournal.filter(
-      (t) => t.outcome.status === 'OPEN' && !t.archived,
+      (t) => t.outcome.status === 'OPEN' && !t.archived && t.strategySource !== 'AUTO',
     );
     if (openTrades.length === 0) return false;
 
@@ -2377,7 +2433,7 @@ registerDriveSyncStoreBridge({
     const nextStats = refreshDailyStatsForEntry(merged, state.dailyStats);
     const persisted = applyJournalPersist(merged, nextStats);
     const tradeJournal = syncLegacyJournalClosedFromAi(state.tradeJournal, merged);
-    const nextHistory = rebuildAccountHistoryFromJournal(merged);
+    const nextHistory = rebuildAccountHistoryFromJournal(merged, state.settings.accountSize);
 
     useTradeStore.setState({
       ...persisted,
@@ -2486,6 +2542,8 @@ registerDriveSyncStoreBridge({
 
     useTradeStore.setState({
       settings,
+      // Vốn về sau nhật ký trong cùng một lần kéo, nên đường vốn phải neo lại ở đây.
+      accountHistory: rebuildAccountHistoryFromJournal(state.aiTradeJournal, settings.accountSize),
       capitalManagement: buildCapitalManagementState(settings),
       milestoneJournal,
       lastSavedAt: Date.now(),

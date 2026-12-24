@@ -12,8 +12,24 @@ import {
 } from '../services/driveSyncService';
 import { exportJournalJsonlAfterWebPull } from '../services/journalJsonlDiskExport';
 import { runMarketRawCatchUpExport } from '../services/marketRawCatchUp';
+import { exportAutoTradesToDisk } from '../services/autoTrade/diskExport';
 import type { SyncState } from '../types/driveSync';
 import { useTradeStore } from '../store/useTradeStore';
+
+/** EXE để mở nhiều ngày vẫn phải ghi dữ liệu mới xuống máy, không chỉ lúc khởi động. */
+const DISK_EXPORT_INTERVAL_MS = 60 * 60_000;
+
+async function exportToDisk(): Promise<void> {
+  await exportJournalJsonlAfterWebPull(useTradeStore.getState().aiTradeJournal).catch((err) =>
+    console.warn('[JournalJsonl] export failed (non-critical):', err),
+  );
+  await exportAutoTradesToDisk().catch((err) =>
+    console.warn('[AutoTrade] export failed (non-critical):', err),
+  );
+  await runMarketRawCatchUpExport().catch((err) =>
+    console.warn('[MarketRaw] catch-up failed (non-critical):', err),
+  );
+}
 
 export function useDriveSyncLifecycle(
   setSyncState: (state: SyncState) => void,
@@ -68,25 +84,17 @@ export function useDriveSyncLifecycle(
         console.warn('[WebApp] Pull failed:', result.error);
       }
 
-      try {
-        await exportJournalJsonlAfterWebPull(useTradeStore.getState().aiTradeJournal);
-      } catch (err) {
-        console.warn('[JournalJsonl] export after pull failed (non-critical):', err);
-      }
-
-      try {
-        await runMarketRawCatchUpExport();
-      } catch (err) {
-        console.warn('[MarketRaw] catch-up after pull failed (non-critical):', err);
-      }
+      await exportToDisk().catch((err) => console.warn('[Disk] export failed (non-critical):', err));
 
       scheduleWebPullFromApk();
       console.log('[App] Web APK mirror pull scheduler started');
     };
 
     void initWebMirror();
+    const diskExportTimer = setInterval(() => void exportToDisk(), DISK_EXPORT_INTERVAL_MS);
 
     return () => {
+      clearInterval(diskExportTimer);
       unsubscribe();
       stopScheduler();
       stopWebPullFromApk();

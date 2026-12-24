@@ -2,7 +2,7 @@
   "expo": {
     "name": "TradeScore",
     "slug": "TradeScore",
-    "version": "1.0.8",
+    "version": "2.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.tradescore.app",
-      "versionCode": 16,
+      "versionCode": 20,
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",
@@ -25,7 +25,7 @@
         "RECEIVE_BOOT_COMPLETED",
         "WAKE_LOCK",
         "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_DATA_SYNC"
+        "FOREGROUND_SERVICE_SPECIAL_USE"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#0B0E11",

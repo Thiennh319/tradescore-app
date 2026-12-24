@@ -11,3 +11,6 @@ export const IS_DESKTOP_ANALYSIS_UI = Platform.OS === 'web';
 
 /** APK / native thin client — Signal + Settings navigation only. */
 export const IS_APK_THIN_CLIENT = Platform.OS !== 'web';
+
+/** Tạm ẩn V4.1 (cả quét và cảnh báo), giữ nguyên code và dữ liệu. Đổi thành true để hiện lại. */
+export const SHOW_V41_TAB: boolean = false;

@@ -14,8 +14,8 @@ import type { TradingBias } from '../utils/tradingBias';
 
 export const vi = {
   app: {
-    footer: (layers: number) =>
-      `TradeCoin v1.0.8 · AI Scorer · Backtest · ${layers} lớp tín hiệu`,
+    footer: () =>
+      'TradeCoin v2.0.4 · Tự động trade theo xu hướng (mô phỏng)',
     errorTitle: 'Đã xảy ra lỗi',
     loadingPersistTitle: 'Đang tải dữ liệu đã lưu…',
     loadingPersistHint:
@@ -39,7 +39,7 @@ export const vi = {
   notify: {
     title: (time: string) => `TradeScore · Phiên quét ${time}`,
     testTitle: (time: string) => `TradeScore · Thử TB ${time}`,
-    noSetup: 'Không có setup mới',
+    noSetup: 'Chưa có cặp nào đạt quy tắc AUTO',
     openTrades: (n: number) => `${n} lệnh đang chạy`,
     noOpenTrades: 'Không có lệnh OPEN',
     action: 'Mở app kiểm tra tín hiệu',
@@ -144,7 +144,7 @@ export const vi = {
   },
   journal: {
     title: 'Trade Journal',
-    versionLabel: 'TradeCoin v1.0.8',
+    versionLabel: 'TradeCoin v2.0.4',
     subtitle: (count: number) => `${count} lệnh · V3 · V4 · CVDX`,
     empty:
       'Chưa có lệnh. Từ Trade Plan bấm ✅ XÁC NHẬN VÀO LỆNH hoặc ⏳ ĐẶT LỆNH CHỜ để lưu snapshot.',
@@ -607,7 +607,7 @@ export const vi = {
     /** Mobile compact list filter — Task 4B mockup */
     filterReady: (n: number) => `Sẵn sàng (${n})`,
     filterAll: (n: number) => `Tất cả (${n})`,
-    filterReadyEmpty: 'Chưa có cặp Sẵn sàng — chuyển sang Tất cả',
+    filterReadyEmpty: 'Chưa có cặp nào sẵn sàng. Xem Tất cả để biết còn thiếu gì',
     badgeReadyShort: 'Sẵn sàng',
     badgeWatchShort: 'Theo dõi thêm',
     trendUp: 'Tăng',

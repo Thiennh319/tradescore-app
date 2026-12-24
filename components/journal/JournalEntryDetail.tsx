@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AiTradeJournalEntry } from '../../constants/aiJournal';
+import { useAutoStopLoss } from '../../store/useAutoTradeStore';
 import { COLORS, SCORER_LAYER_NAMES, type ScorerLayerId } from '../../constants/scoring';
 import { RADIUS, SPACING } from '../../constants/theme';
 import { calculateEntryQuality, resolveJournalCloseReasonDisplay, resolveJournalDisplayStatus, resolveJournalOpenReasonDisplay } from '../../services/journalService';
@@ -38,6 +39,7 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
     void getRecommendationLogForTrade(entry.id).then(setRecLog);
   }, [entry?.id, entry?.outcome.status]);
 
+  const autoStopLoss = useAutoStopLoss(entry?.id);
   if (!entry) return null;
   const sym = entry.symbol as import('../../constants/scoring').AppTradeSymbol;
   const quality = calculateEntryQuality(entry);
@@ -65,8 +67,14 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
           <Row label="L/S Ratio" value={String(entry.market.topLSRatio)} />
           <Row label="Phiên" value={`${entry.market.sessionType} · ${entry.market.hourVN}h VN`} />
 
-          <Text style={styles.section}>Chấm điểm</Text>
-          <Row label="Tổng điểm" value={`${entry.scoring.totalScore} · ${entry.scoring.decision}`} />
+          {entry.strategySource === 'AUTO' ? (
+            <Row label="Quy tắc" value={entry.scoring.decision} />
+          ) : (
+            <>
+              <Text style={styles.section}>Chấm điểm</Text>
+              <Row label="Tổng điểm" value={`${entry.scoring.totalScore} · ${entry.scoring.decision}`} />
+            </>
+          )}
           {layers.map(([k, v]) => {
             const n = Number(k.replace('l', '')) as ScorerLayerId;
             const name = SCORER_LAYER_NAMES[n] ?? k;
@@ -76,10 +84,12 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
           <Text style={styles.section}>Kế hoạch</Text>
           <Row label="Zone" value={entry.plan.entryZoneType} />
           <Row label="Optimal" value={formatUsdPrice(sym, entry.plan.entryZoneOptimal)} />
-          <Row label="SL" value={`${formatUsdPrice(sym, entry.plan.slProposed)} → ${formatUsdPrice(sym, entry.plan.slActual)}`} />
-          <Row label="TP1" value={formatUsdPrice(sym, entry.plan.tp1Actual)} />
+          <Row label="SL" value={`${formatUsdPrice(sym, entry.plan.slProposed)} → ${formatUsdPrice(sym, autoStopLoss ?? entry.plan.slActual)}`} />
+          <Row label="TP1" value={formatUsdPrice(sym, entry.plan.tp1Actual || null)} />
           <Row label="Size" value={`$${entry.plan.sizeActual}`} />
-          <Row label="Entry quality" value={`${quality.score}/100 · ${quality.assessment}`} />
+          {entry.strategySource === 'AUTO' ? null : (
+            <Row label="Entry quality" value={`${quality.score}/100 · ${quality.assessment}`} />
+          )}
           {openReasonLabel ? <Row label="Lý do vào" value={openReasonLabel} /> : null}
 
           <Text style={styles.section}>Kết quả</Text>
