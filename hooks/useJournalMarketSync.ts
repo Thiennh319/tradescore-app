@@ -18,8 +18,15 @@ import {
   resolveJournalActiveTradeRecommendation,
   resolveJournalUlReviewRecommendation,
 } from '../utils/journalRecommendationDisplay';
+import { autoRuleOfTrade } from '../services/autoTrade/config';
 import { getEsmSnapshotForSymbol } from '../store/esmBridgeTypes';
 import { useTradeStore } from '../store/useTradeStore';
+
+function autoExitLabel(tradeId: string): string {
+  return autoRuleOfTrade(tradeId)?.kind === 'TREND_4H'
+    ? 'Tự động, SL cố định, thoát khi xu hướng 4H đổi'
+    : 'Tự động, SL chạy theo giá';
+}
 
 export function isV41JournalEntry(entry: AiTradeJournalEntry): boolean {
   const scorerVersion = entry.scoring.scorerVersion as string | undefined;
@@ -140,7 +147,7 @@ export function useJournalMarketSync(input: {
     for (const entry of entries) {
       if (entry.outcome.status !== 'OPEN') continue;
       map[entry.id] =
-        entry.strategySource === 'AUTO' ? 'Tự động, SL chạy theo giá' : 'Tự dừng khi ngược xu hướng';
+        entry.strategySource === 'AUTO' ? autoExitLabel(entry.id) : 'Tự dừng khi ngược xu hướng';
     }
     return map;
   }, [entries]);

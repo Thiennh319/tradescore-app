@@ -11,6 +11,7 @@ import {
 import { JournalTradeTable } from '../components/journal/JournalTradeTable';
 import { JournalIntelligenceSummary } from '../components/journal/JournalIntelligenceSummary';
 import { JournalPartialStats } from '../components/journal/JournalPartialStats';
+import { WalletTabs } from '../components/wallets/WalletTabs';
 import type { AiTradeJournalEntry } from '../constants/aiJournal';
 import { COLORS, type AppTradeSymbol } from '../constants/scoring';
 import { PANEL, SPACING } from '../constants/theme';
@@ -19,16 +20,24 @@ import { useJournalMarketSync, resolveJournalMarketPrice } from '../hooks/useJou
 import type { SignalRow } from '../hooks/useSignalBoard';
 import type { SignalRowV41 } from '../services/v41/scanV41';
 import { shareJournalCsv, shareSkippedSetupsCsv } from '../services/exportShare';
+import { AUTO_WALLETS, belongsToWallet, type AutoWalletId } from '../services/autoTrade/config';
+import { accountHistoryOfWallet } from '../services/autoTrade/journalBridge';
 import { useTradeStore } from '../store/useTradeStore';
 
 interface JournalScreenProps {
+  walletId: AutoWalletId;
+  onWalletChange: (id: AutoWalletId) => void;
   signalRows: SignalRow[];
   v41Rows?: SignalRowV41[];
 }
 
-export function JournalScreen({ signalRows, v41Rows = [] }: JournalScreenProps) {
+export function JournalScreen({
+  walletId,
+  onWalletChange,
+  signalRows,
+  v41Rows = [],
+}: JournalScreenProps) {
   const getVisibleAiJournal = useTradeStore((s) => s.getVisibleAiJournal);
-  const getAccountHistory = useTradeStore((s) => s.getAccountHistory);
   const closeTradeEntry = useTradeStore((s) => s.closeTradeEntry);
   const confirmOrderFilled = useTradeStore((s) => s.confirmOrderFilled);
   const cancelPendingOrder = useTradeStore((s) => s.cancelPendingOrder);
@@ -46,7 +55,7 @@ export function JournalScreen({ signalRows, v41Rows = [] }: JournalScreenProps) 
   const [fillEntry, setFillEntry] = useState<AiTradeJournalEntry | null>(null);
   const [cancelEntry, setCancelEntry] = useState<AiTradeJournalEntry | null>(null);
 
-  const allVisible = getVisibleAiJournal();
+  const allVisible = getVisibleAiJournal().filter((e) => belongsToWallet(e.id, walletId));
 
   const entries = useMemo(() => {
     let list = [...allVisible];
@@ -82,7 +91,7 @@ export function JournalScreen({ signalRows, v41Rows = [] }: JournalScreenProps) 
         Alert.alert('Xuất CSV', 'Không có lệnh nào để xuất.');
         return;
       }
-      await shareJournalCsv(allVisible, getAccountHistory());
+      await shareJournalCsv(allVisible, accountHistoryOfWallet(walletId, allVisible));
       const activeSkipped = skippedSetups.filter((e) => !e.archived);
       if (activeSkipped.length > 0) {
         await shareSkippedSetupsCsv(skippedSetups);
@@ -115,7 +124,8 @@ export function JournalScreen({ signalRows, v41Rows = [] }: JournalScreenProps) 
       <View style={styles.header}>
         <Text style={styles.title}>{vi.journal.title}</Text>
         <Text style={styles.version}>{vi.journal.versionLabel}</Text>
-        <Text style={styles.subtitle}>{vi.journal.subtitle(allVisible.length)}</Text>
+        <WalletTabs value={walletId} onChange={onWalletChange} />
+        <Text style={styles.subtitle}>{vi.journal.subtitle(AUTO_WALLETS[walletId].name, allVisible.length)}</Text>
       </View>
 
       <View style={styles.releaseBox}>
@@ -142,7 +152,7 @@ export function JournalScreen({ signalRows, v41Rows = [] }: JournalScreenProps) 
       ) : (
         <JournalTradeTable
           entries={entries}
-          pageResetKey={`${symbolFilter}|${statusFilter}`}
+          pageResetKey={`${walletId}|${symbolFilter}|${statusFilter}`}
           markBySymbol={markBySymbol}
           unrealizedById={unrealizedById}
           pnlBreakdownById={pnlBreakdownById}

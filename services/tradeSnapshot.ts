@@ -14,9 +14,9 @@ import { saveSnapshotToIndexedDb, loadSnapshotFromIndexedDb } from './webIndexed
 import { publishSnapshotUpdate } from './webTabSync';
 import { readBackupFile, writeBackupFile, restoreBackupFileHandle } from './webFileBackup';
 
-export const TRADE_SNAPSHOT_KEY = '@tradescore/v7/full-snapshot';
+export const TRADE_SNAPSHOT_KEY = '@tradescore/v8/full-snapshot';
 export const TRADE_SNAPSHOT_VERSION = 1;
-const WINDOW_NAME_PREFIX = 'TS1:';
+const WINDOW_NAME_PREFIX = 'TS2:';
 const WINDOW_NAME_MAX_CHARS = 1_400_000;
 
 export interface TradeFullSnapshot {

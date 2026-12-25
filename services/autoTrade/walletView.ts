@@ -1,0 +1,47 @@
+import type { AutoWallet } from './types';
+import { freeCapital, walletCapital } from './engine';
+import { computeTradeCosts, slippedExit } from './exchange';
+
+const WEEK_MS = 7 * 86_400_000;
+
+export interface WalletSummary {
+  startCapital: number;
+  /** Vốn đã chốt, chưa tính lệnh đang mở. */
+  capital: number;
+  freeCapital: number;
+  pnl: number;
+  /** Lãi/lỗ các lệnh đóng trong 7 ngày qua. */
+  pnl7d: number;
+  capital7dAgo: number;
+  openCount: number;
+  /** Lãi/lỗ sau phí nếu đóng hết các lệnh đang mở ngay bây giờ. */
+  openPnl: number;
+}
+
+export function summarizeWallet(
+  wallet: AutoWallet,
+  now: number,
+  markBySymbol: Record<string, number> = {},
+): WalletSummary {
+  const capital = walletCapital(wallet);
+  const open = wallet.trades.filter((t) => t.status === 'OPEN');
+  const pnl7d = wallet.trades
+    .filter((t) => t.status !== 'OPEN' && (t.exitTime ?? 0) > now - WEEK_MS)
+    .reduce((sum, t) => sum + (t.pnlUsdt ?? 0), 0);
+  const openPnl = open.reduce((sum, t) => {
+    const price = markBySymbol[t.symbol] ?? t.lastPrice ?? t.entryPrice;
+    return sum + computeTradeCosts(t, slippedExit(t.direction, price)).net;
+  }, 0);
+  return {
+    startCapital: wallet.startCapital,
+    capital,
+    freeCapital: freeCapital(wallet),
+    pnl: capital - wallet.startCapital,
+    pnl7d,
+    capital7dAgo: capital - pnl7d,
+    openCount: open.length,
+    openPnl,
+  };
+}
+
+export const percentOf = (value: number, base: number): number => (base > 0 ? (value / base) * 100 : 0);

@@ -18,7 +18,7 @@ export interface RecommendationLogEntry {
   trigger: 'URGENCY_CHANGE' | 'USER_INTERACTION' | 'PERIODIC';
 }
 
-const STORAGE_KEY = 'gd1_recommendation_log';
+const STORAGE_KEY = 'ts205_recommendation_log';
 const MAX_ENTRIES_PER_TRADE = 20;
 
 const lastUrgencyByTrade: Record<string, string> = {};

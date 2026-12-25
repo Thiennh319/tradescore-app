@@ -12,6 +12,7 @@ import {
   resolveJournalStatusLabel,
   type JournalPnlBreakdown,
 } from '../../services/journalService';
+import { autoSourceLabel } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import {
@@ -44,7 +45,7 @@ function formatJournalTime(ts: number): string {
 }
 
 function sourceLabel(entry: AiTradeJournalEntry): string {
-  if (entry.strategySource === 'AUTO') return 'AUTO';
+  if (entry.strategySource === 'AUTO') return autoSourceLabel(entry.id);
   const v = entry.scoring.scorerVersion as string | undefined;
   if (v === 'unified') return '⭐ V4+V4.1';
   if (v === 'v41') return 'V4.1';

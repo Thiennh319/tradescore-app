@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { uploadFiles, downloadFile } from './githubSync';
+import { DATA_GENERATION } from '../types/driveSync';
 import { persistSetJson, persistGetJson, persistRemoveItem } from './persistStorage';
 import { getDriveSyncStoreBridge } from './driveSyncStoreBridge';
 import { isAutoTradeState, useAutoTradeStore } from '../store/useAutoTradeStore';
@@ -99,6 +100,18 @@ export function onSyncStateChange(listener: SyncStateListener): () => void {
 
 export function getSyncState(): SyncState {
   return syncState;
+}
+
+/** Như downloadFile, nhưng coi lịch sử do bản cũ đẩy lên là chưa có gì. */
+async function downloadCurrentFile(fileName: DriveFileName): ReturnType<typeof downloadFile> {
+  const result = await downloadFile(fileName);
+  if (!result.success || !result.data) return result;
+  try {
+    const { generation } = JSON.parse(result.data) as DriveFileWrapper<unknown>;
+    return generation === DATA_GENERATION ? result : { success: false, error: 'NOT_FOUND' };
+  } catch {
+    return result;
+  }
 }
 
 async function getLocalData(fileName: DriveFileName): Promise<unknown> {
@@ -299,7 +312,7 @@ async function applyEmptyPushGuardIfNeeded(
     return built;
   }
 
-  const dl = await downloadFile(fileName);
+  const dl = await downloadCurrentFile(fileName);
   if (!dl.success || !dl.data) {
     if (dl.error === 'NOT_FOUND') {
       console.log(
@@ -362,6 +375,7 @@ async function buildFilePayload(fileName: DriveFileName): Promise<FilePayloadRes
 
   const wrapper: DriveFileWrapper<unknown> = {
     version: '1.0.2',
+    generation: DATA_GENERATION,
     lastUpdated: new Date().toISOString(),
     deviceId: resolveDeviceId(),
     data,
@@ -822,12 +836,12 @@ export async function pullFromDrive(): Promise<PullResult> {
   try {
     const [journalResult, positionsResult, capitalResult, signalBoardResult, v41SessionsResult, autoTradeResult] =
       await Promise.all([
-        downloadFile(DRIVE_FILE_NAMES.journal),
-        downloadFile(DRIVE_FILE_NAMES.positions),
-        downloadFile(DRIVE_FILE_NAMES.capital),
+        downloadCurrentFile(DRIVE_FILE_NAMES.journal),
+        downloadCurrentFile(DRIVE_FILE_NAMES.positions),
+        downloadCurrentFile(DRIVE_FILE_NAMES.capital),
         downloadFile(DRIVE_FILE_NAMES.signalBoard),
-        downloadFile(DRIVE_FILE_NAMES.v41Sessions),
-        downloadFile(DRIVE_FILE_NAMES.autoTrade),
+        downloadCurrentFile(DRIVE_FILE_NAMES.v41Sessions),
+        downloadCurrentFile(DRIVE_FILE_NAMES.autoTrade),
       ]);
 
     const downloadResults = [

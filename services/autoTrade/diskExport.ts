@@ -2,8 +2,9 @@ import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 import { appendDiskJsonlViaBridge, isDiskJsonlBridgeAvailable } from '../journalJsonlBridge';
 import { formatJournalJsonlDateVn } from '../journalJsonlExport';
 import { persistGetJson, persistSetJson } from '../persistStorage';
+import { allTrades } from './engine';
 
-const CURSOR_KEY = '@tradescore/auto_trade_disk_cursor_v1';
+const CURSOR_KEY = '@tradescore/auto_trade_disk_cursor_v2';
 
 /**
  * Web EXE: ghi lệnh mô phỏng mới mở / vừa đóng vào data/auto-trade/.
@@ -13,7 +14,7 @@ export async function exportAutoTradesToDisk(): Promise<number> {
   const state = useAutoTradeStore.getState().state;
   if (!state || !isDiskJsonlBridgeAvailable()) return 0;
   const cursor = (await persistGetJson<Record<string, string>>(CURSOR_KEY)) ?? {};
-  const pending = state.trades.filter((t) => cursor[t.id] !== t.status);
+  const pending = allTrades(state).filter((t) => cursor[t.id] !== t.status);
   if (pending.length === 0) return 0;
 
   const result = await appendDiskJsonlViaBridge({
@@ -21,7 +22,12 @@ export async function exportAutoTradesToDisk(): Promise<number> {
     filePrefix: 'auto_trade',
     date: formatJournalJsonlDateVn(new Date()),
     lines: pending.map((trade) =>
-      JSON.stringify({ v: 1, startedAt: state.startedAt, startCapital: state.startCapital, trade }),
+      JSON.stringify({
+        v: 2,
+        startedAt: state.startedAt,
+        startCapital: state.wallets[trade.walletId].startCapital,
+        trade,
+      }),
     ),
   });
   if (!result.ok) {

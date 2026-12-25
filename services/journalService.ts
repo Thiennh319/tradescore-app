@@ -1,5 +1,4 @@
 import { CAPITAL_RATIOS } from '../constants/capitalManagement';
-import { AUTO_TRADE_ROUND_TRIP_COST } from './autoTrade/config';
 import { getMarketContext } from './marketContextCache';
 import type { SkipReason, LayerResult, AppSettings, TradePlan, ScorerVersion, FundingState } from '../constants/scoring';
 import { computePositionPnl } from '../utils/positionPnl';
@@ -1191,9 +1190,7 @@ export function computeTradePnl(
     remainingPnlUSDT = snap.pnlUsdt ?? 0;
   }
 
-  // Lệnh tự động ghi lãi/lỗ sau phí; lệnh nhập tay giữ cách tính cũ.
-  const cost = entry.strategySource === 'AUTO' ? sizeOriginal * lev * AUTO_TRADE_ROUND_TRIP_COST : 0;
-  const pnlUSDT = partialRealized + remainingPnlUSDT - cost;
+  const pnlUSDT = partialRealized + remainingPnlUSDT;
   const pnlPct =
     sizeOriginal > 0 ? (pnlUSDT / sizeOriginal) * 100 : 0;
   return {

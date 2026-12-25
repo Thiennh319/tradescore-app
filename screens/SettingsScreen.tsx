@@ -1,16 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { CapitalManagementSection } from '../components/capital/CapitalManagementSection';
+import { WalletSummaryCard } from '../components/wallets/WalletSummaryCard';
+import { AUTO_WALLET_IDS } from '../services/autoTrade/config';
 import { COLORS } from '../constants/scoring';
 import { SPACING } from '../constants/theme';
 import { vi } from '../constants/vi';
 
 interface SettingsScreenProps {
   focusCapital?: boolean;
-  onCapitalUpdated?: () => void;
 }
 
-export function SettingsScreen({ focusCapital = false, onCapitalUpdated }: SettingsScreenProps) {
+export function SettingsScreen({ focusCapital = false }: SettingsScreenProps) {
   const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -30,10 +30,9 @@ export function SettingsScreen({ focusCapital = false, onCapitalUpdated }: Setti
     >
       <Text style={styles.title}>{vi.settings.title}</Text>
       <Text style={styles.subtitle}>{vi.settings.subtitle}</Text>
-      <CapitalManagementSection
-        autoFocus={focusCapital}
-        onCapitalUpdated={onCapitalUpdated}
-      />
+      {AUTO_WALLET_IDS.map((id) => (
+        <WalletSummaryCard key={id} walletId={id} />
+      ))}
     </ScrollView>
   );
 }

@@ -13,6 +13,7 @@ import {
   hasJournalPartialClose,
   type JournalPnlBreakdown,
 } from '../../services/journalService';
+import { autoSourceLabel } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import { resolveJournalLiveMark } from '../../hooks/useJournalMarketSync';
@@ -31,7 +32,7 @@ const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {}
 export const JOURNAL_TABLE_PAGE_SIZE = 5;
 
 const COL = {
-  source: 44,
+  source: 84,
   coin: 76,
   status: 108,
   recommendation: 120,
@@ -117,8 +118,8 @@ function JournalSourceCell({ entry, width }: { entry: AiTradeJournalEntry; width
 
   if (entry.strategySource === 'AUTO') {
     return (
-      <Text style={[styles.cell, styles.sourceCell, { width }]} numberOfLines={1}>
-        AUTO
+      <Text style={[styles.cell, styles.sourceCell, { width }]} numberOfLines={2}>
+        {autoSourceLabel(entry.id)}
       </Text>
     );
   }

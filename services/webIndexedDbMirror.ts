@@ -1,7 +1,7 @@
 import type { TradeFullSnapshot } from './tradeSnapshot';
 import { isWebPlatform } from '../utils/isWebPlatform';
 
-const DB_NAME = 'tradescore-persist-v1';
+const DB_NAME = 'tradescore-persist-v2';
 const DB_VERSION = 2;
 const STORE = 'kv';
 const SNAPSHOT_KEY = 'full-snapshot';

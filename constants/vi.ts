@@ -8,14 +8,18 @@ import type {
   StructureType,
   Timeframe,
 } from './scoring';
+import { BUILD_DATE_YMD, BUILD_TIME_HM } from './buildDate.generated';
 import type { CVDDivergenceType } from '../services/indicators';
 import type { ScoreBias } from '../services/scorer';
 import type { TradingBias } from '../utils/tradingBias';
 
+/** Phân biệt các bản dựng cùng tên phiên bản: "08:15 25/12/2026". */
+const BUILD_LABEL = `${BUILD_TIME_HM} ${BUILD_DATE_YMD.split('-').reverse().join('/')}`;
+
 export const vi = {
   app: {
     footer: () =>
-      'TradeCoin v2.0.4 · Tự động trade theo xu hướng (mô phỏng)',
+      `TradeCoin v2.0.5 · bản dựng ${BUILD_LABEL} · Tự động trade theo xu hướng (mô phỏng)`,
     errorTitle: 'Đã xảy ra lỗi',
     loadingPersistTitle: 'Đang tải dữ liệu đã lưu…',
     loadingPersistHint:
@@ -144,20 +148,15 @@ export const vi = {
   },
   journal: {
     title: 'Trade Journal',
-    versionLabel: 'TradeCoin v2.0.4',
-    subtitle: (count: number) => `${count} lệnh · V3 · V4 · CVDX`,
+    versionLabel: `TradeCoin v2.0.5 · bản dựng ${BUILD_LABEL}`,
+    subtitle: (wallet: string, count: number) => `${wallet} · ${count} lệnh`,
     empty:
-      'Chưa có lệnh. Từ Trade Plan bấm ✅ XÁC NHẬN VÀO LỆNH hoặc ⏳ ĐẶT LỆNH CHỜ để lưu snapshot.',
-    releaseTitle: 'v1.0.8',
+      'Ví này chưa có lệnh. Lệnh sẽ tự hiện ở đây khi điện thoại vào lệnh.',
+    releaseTitle: 'v2.0.5',
     releaseNotes: [
-      'NEAR SHORT: S1 L3≥1.5 + S3 nhãn tín hiệu mạnh',
-      'Ambiguity 2.5 (4 coin) + Signal Board 1 nút active',
-      'UL Analytics + Performance HT dashboard',
-      'Trading Coach + Portfolio Advisor',
-      'Trace Export (5 engine traces)',
-      'AI Review Export (5 báo cáo tự chứa)',
-      'Journal / Statistics / Dashboard Intelligence',
-      'Fix VWAP entry direction validation',
+      'Bốn ví giả lập chạy song song, mỗi ví bắt đầu với 100 USDT, đòn bẩy 5x',
+      'Mỗi ví có danh sách lệnh và nhật ký riêng',
+      'Lịch sử của các bản trước đã được xóa để bắt đầu lại',
     ],
     colSource: 'Source',
     colCoin: 'Coin',
@@ -535,7 +534,7 @@ export const vi = {
   },
   settings: {
     title: 'Cài đặt',
-    subtitle: 'Quản lý vốn và tham số giao dịch động',
+    subtitle: 'Bốn ví giả lập, mỗi ví bắt đầu với 100 USDT và chạy một cách trade riêng',
   },
   capital: {
     sectionTitle: 'QUẢN LÝ VỐN',

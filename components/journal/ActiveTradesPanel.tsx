@@ -7,6 +7,7 @@ import type { AiTradeJournalEntry } from '../../constants/aiJournal';
 import { COLORS } from '../../constants/scoring';
 import { PANEL, SPACING } from '../../constants/theme';
 import { vi } from '../../constants/vi';
+import { belongsToWallet, type AutoWalletId } from '../../services/autoTrade/config';
 import {
   getVisibleJournalEntries,
 } from '../../services/journalService';
@@ -18,11 +19,12 @@ import { JournalTradeTable } from './JournalTradeTable';
 import { useTradeStore } from '../../store/useTradeStore';
 
 interface ActiveTradesPanelProps {
+  walletId: AutoWalletId;
   signalRows: SignalRow[];
   v41Rows?: SignalRowV41[];
 }
 
-export function ActiveTradesPanel({ signalRows, v41Rows = [] }: ActiveTradesPanelProps) {
+export function ActiveTradesPanel({ walletId, signalRows, v41Rows = [] }: ActiveTradesPanelProps) {
   const aiTradeJournal = useTradeStore((s) => s.aiTradeJournal);
   const closeTradeEntry = useTradeStore((s) => s.closeTradeEntry);
   const confirmOrderFilled = useTradeStore((s) => s.confirmOrderFilled);
@@ -41,8 +43,9 @@ export function ActiveTradesPanel({ signalRows, v41Rows = [] }: ActiveTradesPane
   const activeEntries = useMemo(() => {
     return getVisibleJournalEntries(aiTradeJournal)
       .filter((e) => e.outcome.status === 'OPEN' || e.outcome.status === 'PENDING')
+      .filter((e) => belongsToWallet(e.id, walletId))
       .sort((a, b) => b.timestamp - a.timestamp);
-  }, [aiTradeJournal]);
+  }, [aiTradeJournal, walletId]);
 
   const { markBySymbol, unrealizedById, pnlBreakdownById, advisorLabelById } = useJournalMarketSync({
     entries: activeEntries,
@@ -79,7 +82,7 @@ export function ActiveTradesPanel({ signalRows, v41Rows = [] }: ActiveTradesPane
         ) : (
           <JournalTradeTable
             entries={activeEntries}
-            pageResetKey={`active-${activeEntries.length}`}
+            pageResetKey={`active-${walletId}-${activeEntries.length}`}
             markBySymbol={markBySymbol}
             unrealizedById={unrealizedById}
             pnlBreakdownById={pnlBreakdownById}

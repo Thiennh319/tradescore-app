@@ -49,9 +49,11 @@ import {
   type CapitalManagementState,
   type MilestoneUpgradePreview,
 } from '../services/capitalManagement';
+import { removeOldHistory } from '../services/historyReset';
 import {
   loadCapitalState,
   saveCapitalState,
+  startingCapitalState,
 } from '../services/capitalStatePersistence';
 import { persistGetJson, persistRemoveItem, persistSetJson } from '../services/persistStorage';
 import {
@@ -82,6 +84,7 @@ import {
   syncLegacyJournalClosedFromAi,
 } from '../services/tradeHistorySync';
 import { computePositionPnl } from '../utils/positionPnl';
+import { settleAutoTrade } from '../services/autoTrade/settle';
 import { invalidateAllIntelligenceCaches } from '../services/intelligence/shared/invalidateCaches';
 import {
   LEGACY_STORAGE_KEYS as STORAGE_KEYS,
@@ -1004,6 +1007,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
   esmBridge: { ...DEFAULT_ESM_BRIDGE_STATE },
 
   hydrate: async () => {
+    void removeOldHistory();
     const diskCountsAtStart = await readDiskJournalCounts();
 
     try {
@@ -1017,7 +1021,7 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
         lockedPlanRaw,
         storedSnapshot,
         notificationThrottleRaw,
-        capitalStatePersisted,
+        storedCapitalState,
       ] = await Promise.all([
         loadPersistedAppData(),
         readJson<AiTradeJournalEntry[]>(AI_JOURNAL_STORAGE_KEYS.TRADE_JOURNAL),
@@ -1031,6 +1035,8 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
         loadCapitalState(),
       ]);
 
+      const capitalState = storedCapitalState ?? startingCapitalState();
+
       const aiJournalMigrated = migrateAiJournal(aiJournal ?? []);
       const legacyJournalMigrated = migrateLegacyJournal(data.journal ?? []);
       const dailyStatsMigrated = migrateDailyStats(dailyStats ?? []);
@@ -1038,10 +1044,8 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
       const skippedMigrated = migrateSkippedSetups(skippedSetups ?? []);
       const psychologyMigrated = migratePsychology(data.psychology);
       const settingsBase = migrateSettings(data.settings);
-      const settingsFromCapital = capitalStatePersisted
-        ? applyCapitalStateToSettings(settingsBase, capitalStatePersisted)
-        : syncSettingsWithCapitalTier(settingsBase);
-      const milestoneJournalFromDisk = capitalStatePersisted?.milestoneJournal ?? [];
+      const settingsFromCapital = applyCapitalStateToSettings(settingsBase, capitalState);
+      const milestoneJournalFromDisk = capitalState.milestoneJournal ?? [];
 
       const needsMigration =
         phase1PayloadChanged(aiJournal, aiJournalMigrated) ||
@@ -1099,12 +1103,10 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
       const mergedSettingsRaw = merged?.settings
         ? { ...DEFAULT_SETTINGS, ...merged.settings }
         : settingsFromCapital;
-      const mergedSettings = capitalStatePersisted
-        ? applyCapitalStateToSettings(
-            syncSettingsWithCapitalTier(mergedSettingsRaw),
-            capitalStatePersisted,
-          )
-        : syncSettingsWithCapitalTier(mergedSettingsRaw);
+      const mergedSettings = applyCapitalStateToSettings(
+        syncSettingsWithCapitalTier(mergedSettingsRaw),
+        capitalState,
+      );
       const capitalManagement = buildCapitalManagementState(mergedSettings);
       const milestoneJournal = milestoneJournalFromDisk;
       const mergedPsychology = merged?.psychologyChecklist
@@ -1852,12 +1854,15 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
     if (isClosed && pnlChanged) triggerPositionClosedSync();
   },
 
-  closeTradeEntry: async (id, options) => {
+  closeTradeEntry: async (id, inputOptions) => {
     const entry = get().aiTradeJournal.find((e) => e.id === id);
     if (!entry) return;
     clearKeyLevelsCache(entry.symbol);
     const leverage = get().settings.leverage ?? 5;
-    const { pnlUSDT, pnlPct } = computeTradePnl(entry, options.exitPrice, leverage);
+    // Lệnh AUTO tính đủ phí, trượt giá và funding như Binance; lệnh nhập tay giữ cách tính cũ.
+    const settled = entry.strategySource === 'AUTO' ? settleAutoTrade(id, inputOptions.exitPrice) : null;
+    const options = settled ? { ...inputOptions, exitPrice: settled.exitPrice } : inputOptions;
+    const { pnlUSDT, pnlPct } = settled ?? computeTradePnl(entry, options.exitPrice, leverage);
     const partialExitLabel = formatPartialCloseExitReason(entry, options.exitPrice);
     const outcomeBase = outcomeFromClose({
       exitPrice: options.exitPrice,
@@ -1927,7 +1932,11 @@ export const useTradeStore = create<TradeStore>()((set, get) => ({
       accountHistory: nextHistory,
       settings: capitalUpdate.settings,
       capitalManagement: capitalUpdate.capitalManagement,
-      milestoneUpgradePreview: capitalUpdate.milestoneUpgradePreview,
+      // Vốn AUTO nằm ở các ví riêng, không có mốc lên cấp.
+      milestoneUpgradePreview:
+        entry.strategySource === 'AUTO'
+          ? get().milestoneUpgradePreview
+          : capitalUpdate.milestoneUpgradePreview,
     });
     await Promise.all([
       persistAiJournal(persisted.aiTradeJournal, nextStats, persisted.currentOpenDataTrade, get),

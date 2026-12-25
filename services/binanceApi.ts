@@ -1037,7 +1037,46 @@ export async function fetchOIEngine(
   });
 }
 
-async function fetchFundingRateHistoryResult(
+/** Quy định đặt lệnh thị trường của một đồng trên Binance Futures. */
+export interface ExchangeFilters {
+  tickSize: number;
+  stepSize: number;
+  minQty: number;
+  minNotional: number;
+}
+
+function parseExchangeFilters(
+  json: unknown,
+  symbols: readonly string[],
+): Record<string, ExchangeFilters> {
+  const info = json as {
+    symbols: { symbol: string; filters: ({ filterType: string } & Record<string, string>)[] }[];
+  };
+  const out: Record<string, ExchangeFilters> = {};
+  for (const { symbol, filters } of info.symbols) {
+    if (!symbols.includes(symbol)) continue;
+    const by = Object.fromEntries(filters.map((f) => [f.filterType, f]));
+    const parsed: ExchangeFilters = {
+      tickSize: Number(by.PRICE_FILTER?.tickSize),
+      stepSize: Number(by.MARKET_LOT_SIZE?.stepSize),
+      minQty: Number(by.MARKET_LOT_SIZE?.minQty),
+      minNotional: Number(by.MIN_NOTIONAL?.notional),
+    };
+    if (Object.values(parsed).every((n) => n > 0)) out[symbol] = parsed;
+  }
+  return out;
+}
+
+export async function fetchExchangeFilters(
+  symbols: readonly string[],
+): Promise<Record<string, ExchangeFilters>> {
+  const { payload } = await binanceGet('/fapi/v1/exchangeInfo', {}, 'exchangeFilters', (json) =>
+    parseExchangeFilters(json, symbols),
+  );
+  return payload;
+}
+
+export async function fetchFundingRateHistoryResult(
   symbol: TradeSymbol,
   limit = FUNDING_RATE_HISTORY_LIMIT,
 ): Promise<FundingRateHistoryResult> {

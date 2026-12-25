@@ -2,10 +2,12 @@
 import { BUILD_DATE_YMD } from './buildDate.generated';
 
 export const BUILD_INFO = {
-  version: '2.0.4',
+  version: '2.0.5',
   /** Set at build via scripts/stamp-build-date.mjs (Asia/Ho_Chi_Minh YYYY-MM-DD). */
   buildDate: BUILD_DATE_YMD,
   changelog: [
+    'V2.0.5: bốn ví giả lập 100 USDT chạy song song (V3 hiện tại, Lọc BTC 7 ngày, Xu hướng 4 giờ, Ví chung), danh sách lệnh và nhật ký riêng từng ví; xóa lịch sử cũ',
+    'V2.0.4 (bản dựng 25/12): lệnh AUTO tính phí, funding, giá mua/bán, cỡ lệnh tối thiểu và thanh lý như Binance Futures',
     'V2.0.4: giữ nhịp chạy mỗi phút khi app ở nền trên máy Samsung',
     'V2.0.3: lệnh AUTO bỏ TP cố định, dùng SL chạy theo giá 4 ATR để chốt khi giá quay đầu',
     'V2.0.2: bảng tín hiệu hiển thị quy tắc AUTO của 8 cặp, bỏ bảng điểm V3/V4 và tab Tổng hợp, tạm ẩn V4.1',

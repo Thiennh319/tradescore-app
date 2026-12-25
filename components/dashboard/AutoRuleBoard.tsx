@@ -5,7 +5,7 @@ import { PANEL, RADIUS, SPACING } from '../../constants/theme';
 import { symbolLabelVi, vi } from '../../constants/vi';
 import { useAutoRuleBoard } from '../../hooks/useAutoRuleBoard';
 import type { AutoRuleRow, AutoRuleStatus } from '../../services/autoTrade/boardView';
-import { AUTO_TRADE_CONFIG as C, HOUR_MS } from '../../services/autoTrade/config';
+import { HOUR_MS, type AutoRule, type AutoWalletId, type WalletRule } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
 
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
@@ -62,9 +62,22 @@ function PairCard({ row, price }: { row: AutoRuleRow; price?: number }) {
   );
 }
 
-/** Bảng tín hiệu theo đúng quy tắc tự động trade. */
-export function AutoRuleBoard({ markBySymbol }: { markBySymbol: Record<string, number> }) {
-  const { rows, candle, loading, refresh, lastRunAt, lastError } = useAutoRuleBoard();
+function exitText(rule: AutoRule): string {
+  return rule.kind === 'TREND_4H'
+    ? `Thoát lệnh: SL cố định cách ${rule.stopDailyAtr} ATR ngày, hoặc khi xu hướng 4 giờ đổi chiều`
+    : `Thoát lệnh: SL đi theo giá tốt nhất, cách ${rule.trailAtr} ATR, không đặt TP, giữ tối đa ${rule.maxHoldMs / HOUR_MS} giờ`;
+}
+
+interface AutoRuleBoardProps {
+  walletId: AutoWalletId;
+  walletRule: WalletRule;
+  markBySymbol: Record<string, number>;
+}
+
+/** Bảng tín hiệu theo đúng một quy tắc tự động trade của ví. */
+export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBoardProps) {
+  const { rule } = walletRule;
+  const { rows, candle, loading, refresh, lastRunAt, lastError } = useAutoRuleBoard(walletId, walletRule);
   const [onlyReady, setOnlyReady] = useState(false);
 
   const ready = rows.filter((r) => r.status === 'READY');
@@ -74,7 +87,7 @@ export function AutoRuleBoard({ markBySymbol }: { markBySymbol: Record<string, n
   return (
     <View style={styles.panel}>
       <View style={styles.rowBetween}>
-        <Text style={styles.title}>Bảng tín hiệu AUTO</Text>
+        <Text style={styles.title}>Tín hiệu: {rule.name}</Text>
         <Pressable
           onPress={() => void refresh()}
           disabled={loading}
@@ -85,14 +98,11 @@ export function AutoRuleBoard({ markBySymbol }: { markBySymbol: Record<string, n
       </View>
       {candle != null ? (
         <Text style={styles.meta}>
-          Theo nến 1 giờ đóng lúc {clock(candle + HOUR_MS)} · lượt xét tiếp theo{' '}
-          {clock(candle + 2 * HOUR_MS)}
+          Theo nến {rule.candleMs / HOUR_MS} giờ đóng lúc {clock(candle + rule.candleMs)} · lượt xét
+          tiếp theo {clock(candle + 2 * rule.candleMs)}
         </Text>
       ) : null}
-      <Text style={styles.meta}>
-        Thoát lệnh: SL đi theo giá tốt nhất, cách {C.trailAtr} ATR, không đặt TP, giữ tối đa{' '}
-        {C.maxHoldMs / HOUR_MS} giờ
-      </Text>
+      <Text style={styles.meta}>{exitText(rule)}</Text>
       <Text style={[styles.meta, stale && styles.warn]}>
         {lastRunAt == null
           ? 'Chưa nhận được dữ liệu tự động trade từ điện thoại'
@@ -103,10 +113,10 @@ export function AutoRuleBoard({ markBySymbol }: { markBySymbol: Record<string, n
       <View style={styles.banner}>
         <Text style={styles.bannerText}>
           {ready.length > 0
-            ? `🔥 ${ready.length} cặp đạt quy tắc AUTO: ${ready
+            ? `🔥 ${ready.length} cặp đạt quy tắc: ${ready
                 .map((r) => `${symbolLabelVi(r.symbol)} ${r.direction}`)
                 .join(' · ')}`
-            : 'Chưa có cặp nào đạt quy tắc AUTO, app đang chờ'}
+            : 'Chưa có cặp nào đạt quy tắc này, app đang chờ'}
         </Text>
       </View>
 

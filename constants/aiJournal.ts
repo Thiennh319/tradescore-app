@@ -11,15 +11,16 @@ export const AI_JOURNAL_SCHEMA_VERSION = '2.0.0';
  * Khóa lưu trữ Phase 1 — KHÔNG đổi tên khi cập nhật UI / tiêu chí chấm.
  * Chỉ thêm key mới (vd. gd1_*_v3) nếu schema breaking; migration đọc key cũ.
  */
+/** Bộ khóa của lịch sử từ bản 2.0.5; bộ cũ bị xóa ở services/historyReset.ts. */
 export const AI_JOURNAL_STORAGE_KEYS = {
-  TRADE_JOURNAL: 'gd1_trade_journal_v2',
-  DAILY_STATS: 'gd1_daily_stats_v2',
-  OPEN_TRADE: 'gd1_open_trade',
-  JOURNAL_VERSION: 'gd1_journal_version',
-  SKIPPED_SETUPS: 'gd1_skipped_setups',
-  ACCOUNT_HISTORY: 'gd1_account_history',
-  LOCKED_PLAN: 'gd1_locked_plan',
-  NOTIFICATION_THROTTLE: 'gd1_notification_throttle',
+  TRADE_JOURNAL: 'ts205_trade_journal',
+  DAILY_STATS: 'ts205_daily_stats',
+  OPEN_TRADE: 'ts205_open_trade',
+  JOURNAL_VERSION: 'ts205_journal_version',
+  SKIPPED_SETUPS: 'ts205_skipped_setups',
+  ACCOUNT_HISTORY: 'ts205_account_history',
+  LOCKED_PLAN: 'ts205_locked_plan',
+  NOTIFICATION_THROTTLE: 'ts205_notification_throttle',
 } as const;
 
 /** TTL tối đa (HIGH tier) — plan thực tế dùng calculatePlanExpiry(score). */

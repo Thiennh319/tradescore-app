@@ -1,0 +1,25 @@
+import type { TradeDirection } from '../../constants/scoring';
+import { AUTO_TRADE_BTC, type AutoRule } from './config';
+import { resolveSignal, trendSide } from './strategy';
+import { loadSnapshot, loadTrendSnapshot } from './trendStop';
+import type { AutoTradeInputs } from './types';
+
+export interface RuleSignal {
+  direction: TradeDirection | null;
+  inputs: AutoTradeInputs;
+}
+
+/** Tín hiệu của quy tắc tại đúng nến `candle`; null nếu sàn chưa trả nến đó. */
+export async function loadRuleSignal(
+  rule: AutoRule,
+  symbol: string,
+  candle: number,
+): Promise<RuleSignal | null> {
+  if (rule.kind === 'TREND_4H') {
+    const trend = await loadTrendSnapshot(symbol, candle);
+    return trend && { direction: trendSide(trend), inputs: { trend } };
+  }
+  const btc = await loadSnapshot(AUTO_TRADE_BTC, candle);
+  const coin = symbol === AUTO_TRADE_BTC ? btc : await loadSnapshot(symbol, candle);
+  return btc && coin && { direction: resolveSignal(coin, btc, rule), inputs: { coin, btc } };
+}

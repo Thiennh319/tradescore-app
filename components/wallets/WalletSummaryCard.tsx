@@ -1,0 +1,80 @@
+import { StyleSheet, Text, View } from 'react-native';
+import { COLORS } from '../../constants/scoring';
+import { PANEL, SPACING } from '../../constants/theme';
+import {
+  AUTO_WALLETS,
+  type AutoWalletId,
+} from '../../services/autoTrade/config';
+import { createWallet } from '../../services/autoTrade/engine';
+import { percentOf, summarizeWallet } from '../../services/autoTrade/walletView';
+import { useAutoTradeStore } from '../../store/useAutoTradeStore';
+import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
+
+export const pnlColor = (value: number): string => {
+  if (Math.abs(value) < 0.005) return COLORS.textPrimary;
+  return value > 0 ? COLORS.bullish : COLORS.bearish;
+};
+
+function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.value, color ? { color } : null]}>{value}</Text>
+    </View>
+  );
+}
+
+interface WalletSummaryCardProps {
+  walletId: AutoWalletId;
+  markBySymbol?: Record<string, number>;
+}
+
+/** Vốn và lãi/lỗ của một ví; dùng ở tab Tín hiệu và trang Cài đặt. */
+export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardProps) {
+  const wallet = useAutoTradeStore((s) => s.state?.wallets[walletId]) ?? createWallet();
+  const { name, rules } = AUTO_WALLETS[walletId];
+  const s = summarizeWallet(wallet, Date.now(), markBySymbol);
+  const sizes = rules
+    .map(({ rule, marginRatio, leverage }) => {
+      const size = `${marginRatio * 100}% vốn, đòn bẩy ${leverage}x`;
+      return rules.length > 1 ? `${rule.shortName} ${size}` : size;
+    })
+    .join('; ');
+
+  return (
+    <View style={styles.panel}>
+      <Text style={styles.title}>{name}</Text>
+      <View style={styles.grid}>
+        <Stat label="Vốn hiện tại" value={`${s.capital.toFixed(2)} USDT`} />
+        <Stat
+          label={`Từ lúc bắt đầu (${s.startCapital} USDT)`}
+          value={`${formatSignedUsdt(s.pnl)} (${formatSignedPercent(percentOf(s.pnl, s.startCapital), 1)})`}
+          color={pnlColor(s.pnl)}
+        />
+        <Stat
+          label="7 ngày qua"
+          value={`${formatSignedUsdt(s.pnl7d)} (${formatSignedPercent(percentOf(s.pnl7d, s.capital7dAgo), 1)})`}
+          color={pnlColor(s.pnl7d)}
+        />
+        <Stat
+          label={`${s.openCount} lệnh đang mở, nếu đóng ngay`}
+          value={formatSignedUsdt(s.openPnl)}
+          color={pnlColor(s.openPnl)}
+        />
+      </View>
+      <Text style={styles.meta}>
+        Ký quỹ mỗi lệnh: {sizes} · còn trống {s.freeCapital.toFixed(2)} USDT
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { ...PANEL, padding: SPACING.lg, gap: SPACING.sm, marginBottom: SPACING.md },
+  title: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.md },
+  stat: { flexGrow: 1, flexBasis: 140, gap: 2 },
+  label: { fontSize: 11, color: COLORS.textSecondary },
+  value: { fontSize: 14, fontWeight: '800', color: COLORS.textPrimary },
+  meta: { fontSize: 11, color: COLORS.textSecondary },
+});

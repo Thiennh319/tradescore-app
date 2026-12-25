@@ -4,14 +4,17 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { EquityCurveChart } from '../components/EquityCurveChart';
 import { InsightBarChart } from '../components/InsightBarChart';
 import { InsightCard } from '../components/InsightCard';
+import { WalletTabs } from '../components/wallets/WalletTabs';
 import { INSIGHTS_MIN_TRADES, SKIPPED_SETUPS_INSIGHTS_MIN } from '../constants/aiJournal';
-import { COLORS, DEFAULT_SETTINGS, SCORER_LAYER_NAMES, type ScorerLayerId } from '../constants/scoring';
+import { COLORS, SCORER_LAYER_NAMES, type ScorerLayerId } from '../constants/scoring';
 import { PANEL, RADIUS, SPACING } from '../constants/theme';
 import { shareWeeklyReport } from '../services/exportShare';
 import {
   analyzeLossPatterns,
   buildEquityCurveData,
   calculateLayerAccuracy,
+  computeEquityCurveStats,
+  computeWeeklyStats,
   generateAllInsights,
   generateWeeklyInsights,
   getHourBucketWinRates,
@@ -19,6 +22,10 @@ import {
   getWinRateByScoreRange,
   isStatsEligibleOutcome,
 } from '../services/journalService';
+import { AUTO_WALLETS, belongsToWallet, type AutoWalletId } from '../services/autoTrade/config';
+import { createWallet, walletCapital } from '../services/autoTrade/engine';
+import { accountHistoryOfWallet } from '../services/autoTrade/journalBridge';
+import { useAutoTradeStore } from '../store/useAutoTradeStore';
 import { getVietnamDateParts, useTradeStore } from '../store/useTradeStore';
 
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
@@ -31,16 +38,24 @@ const TABS: Array<{ id: InsightTab; label: string }> = [
   { id: 'tips', label: 'Gợi ý' },
 ];
 
-const GD1_TARGET = 100;
+interface InsightsScreenProps {
+  walletId: AutoWalletId;
+  onWalletChange: (id: AutoWalletId) => void;
+}
 
-export function InsightsScreen() {
-  const aiTradeJournal = useTradeStore((s) => s.aiTradeJournal);
+export function InsightsScreen({ walletId, onWalletChange }: InsightsScreenProps) {
+  const allEntries = useTradeStore((s) => s.aiTradeJournal);
+  const auto = useAutoTradeStore((s) => s.state);
+  const aiTradeJournal = useMemo(
+    () => allEntries.filter((e) => belongsToWallet(e.id, walletId)),
+    [allEntries, walletId],
+  );
   const dailyStats = useTradeStore((s) => s.dailyStats);
-  const getWeeklyStats = useTradeStore((s) => s.getWeeklyStats);
   const getSkippedStats = useTradeStore((s) => s.getSkippedStats);
-  const getEquityCurveStats = useTradeStore((s) => s.getEquityCurveStats);
-  const accountHistory = useTradeStore((s) => s.accountHistory);
-  const settings = useTradeStore((s) => s.settings);
+  const accountHistory = useMemo(
+    () => accountHistoryOfWallet(walletId, aiTradeJournal),
+    [auto, walletId, aiTradeJournal],
+  );
   const [tab, setTab] = useState<InsightTab>('overview');
 
   const closed = useMemo(
@@ -48,7 +63,10 @@ export function InsightsScreen() {
     [aiTradeJournal],
   );
 
-  const weekly = useMemo(() => getWeeklyStats(), [aiTradeJournal, getWeeklyStats]);
+  const weekly = useMemo(
+    () => computeWeeklyStats(aiTradeJournal, walletCapital(auto?.wallets[walletId] ?? createWallet())),
+    [aiTradeJournal, auto, walletId],
+  );
   const weeklyInsightLines = useMemo(
     () => generateWeeklyInsights(aiTradeJournal, dailyStats),
     [aiTradeJournal, dailyStats],
@@ -70,8 +88,8 @@ export function InsightsScreen() {
   );
 
   const equityStats = useMemo(
-    () => getEquityCurveStats(),
-    [accountHistory, getEquityCurveStats],
+    () => computeEquityCurveStats(accountHistory),
+    [accountHistory],
   );
   const equityChartData = useMemo(
     () => buildEquityCurveData(accountHistory),
@@ -79,8 +97,6 @@ export function InsightsScreen() {
   );
 
   const needMore = INSIGHTS_MIN_TRADES - closed.length;
-  const accountSize = settings.accountSize || DEFAULT_SETTINGS.accountSize;
-  const gd1Progress = Math.min(100, (accountSize / GD1_TARGET) * 100);
 
   const handleShareReport = () => {
     void shareWeeklyReport(weekly, weeklyInsightLines);
@@ -89,7 +105,8 @@ export function InsightsScreen() {
   if (closed.length < INSIGHTS_MIN_TRADES) {
     return (
       <View style={styles.root}>
-        <Text style={styles.title}>📊 THỐNG KÊ GD1</Text>
+        <Text style={styles.title}>📊 THỐNG KÊ</Text>
+        <WalletTabs value={walletId} onChange={onWalletChange} />
         <View style={styles.empty}>
           <Text style={styles.emptyText}>
             Cần thêm {needMore} lệnh để xem thống kê ({closed.length}/{INSIGHTS_MIN_TRADES}).
@@ -121,12 +138,13 @@ export function InsightsScreen() {
   return (
     <View style={styles.root}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>📊 THỐNG KÊ GD1</Text>
+        <Text style={styles.title}>📊 THỐNG KÊ</Text>
         <Pressable onPress={handleShareReport} style={[styles.shareBtn, webPointer]}>
           <Text style={styles.shareText}>Share report</Text>
         </Pressable>
       </View>
 
+      <WalletTabs value={walletId} onChange={onWalletChange} />
       <View style={styles.tabBar}>
         {TABS.map((t) => (
           <Pressable
@@ -140,7 +158,7 @@ export function InsightsScreen() {
       </View>
 
       {tab === 'overview' ? (
-        <Panel title="TỔNG QUAN GD1">
+        <Panel title={AUTO_WALLETS[walletId].name.toUpperCase()}>
           {accountHistory.length < 2 ? (
             <View style={styles.equityPlaceholder}>
               <Text style={styles.equityPlaceholderText}>
@@ -168,12 +186,6 @@ export function InsightsScreen() {
               value={`${weekly.totalPnlUSDT >= 0 ? '+' : ''}${weekly.totalPnlUSDT.toFixed(2)}$`}
               accent={weekly.totalPnlUSDT >= 0}
             />
-          </View>
-          <Text style={styles.progressLabel}>
-            Tiến độ GD1: {gd1Progress.toFixed(0)}% · {accountSize.toFixed(2)} / {GD1_TARGET} USDT
-          </Text>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${gd1Progress}%` }]} />
           </View>
           <Text style={styles.metaLine}>
             Win/Loss/BE: {weekly.wins}W · {weekly.losses}L · {weekly.breakevens}BE
@@ -441,23 +453,6 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     marginTop: 2,
     textTransform: 'uppercase',
-  },
-  progressLabel: {
-    fontSize: 10,
-    color: COLORS.textMuted,
-    marginBottom: 4,
-  },
-  progressTrack: {
-    height: 8,
-    backgroundColor: COLORS.background,
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: SPACING.sm,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: COLORS.accent,
-    borderRadius: 4,
   },
   metaLine: {
     fontSize: 11,

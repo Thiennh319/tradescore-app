@@ -3,6 +3,7 @@
  * Dùng bởi APK empty-push guard và Web object-mirror (positions/capital).
  */
 
+import type { AutoTradeState } from './autoTrade/types';
 import { DEFAULT_INITIAL_CAPITAL } from '../constants/capitalManagement';
 import { DRIVE_FILE_NAMES, type DriveFileName } from '../types/driveSync';
 
@@ -60,8 +61,9 @@ export function capitalRemoteHasMeaningfulData(data: unknown): boolean {
 }
 
 function autoTradeCount(data: unknown): number {
-  const trades = (data as { trades?: unknown } | null)?.trades;
-  return Array.isArray(trades) ? trades.length : 0;
+  const wallets = (data as AutoTradeState | null)?.wallets;
+  if (!wallets) return 0;
+  return Object.values(wallets).reduce((sum, wallet) => sum + wallet.trades.length, 0);
 }
 
 export function isPositionsPayloadEmpty(data: unknown): boolean {

@@ -1,7 +1,7 @@
 import type { TradeFullSnapshot } from './tradeSnapshot';
 import { isWebPlatform } from '../utils/isWebPlatform';
 
-const DB_NAME = 'tradescore-persist-v1';
+const DB_NAME = 'tradescore-persist-v2';
 const HANDLE_STORE = 'handles';
 const HANDLE_KEY = 'backup-file';
 

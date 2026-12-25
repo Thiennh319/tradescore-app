@@ -1,7 +1,7 @@
 import type { TradeFullSnapshot } from './tradeSnapshot';
 import { isWebPlatform } from '../utils/isWebPlatform';
 
-const CHANNEL_NAME = 'tradescore-data-sync-v1';
+const CHANNEL_NAME = 'tradescore-data-sync-v2';
 
 type SyncMessage = { type: 'snapshot'; snapshot: TradeFullSnapshot; tabId: string };
 

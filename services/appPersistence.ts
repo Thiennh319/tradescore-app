@@ -12,7 +12,7 @@ import { storageGetItem, storageSetItem } from './storage';
 
 /** Khóa lưu trữ phiên bản 5 — tương thích ngược. */
 export const LEGACY_STORAGE_KEYS = {
-  journal: '@tradescore/v5/trade-journal',
+  journal: '@tradescore/v8/trade-journal',
   settings: '@tradescore/v5/settings',
   psychology: '@tradescore/v5/psychology',
   symbol: '@tradescore/v5/selected-symbol',

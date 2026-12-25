@@ -22,7 +22,7 @@ import {
   logXrpBreakoutSessionOpened,
 } from '../services/v41/strategy/xrpBreakoutProductionSafeguard';
 
-const V41_SESSIONS_STORAGE_KEY = '@tradescore/v41_trade_sessions_v1';
+const V41_SESSIONS_STORAGE_KEY = '@tradescore/v41_trade_sessions_v2';
 
 type CreateSessionInput = {
   symbol: string;

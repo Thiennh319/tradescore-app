@@ -9,6 +9,10 @@ import {
   TradeAppDisabledOverlay,
   useTradeAppKeyboardLock,
 } from './components/dashboard/TradeAppDisabledOverlay';
+import { WalletClosedTrades } from './components/wallets/WalletClosedTrades';
+import { WalletSummaryCard } from './components/wallets/WalletSummaryCard';
+import { WalletTabs } from './components/wallets/WalletTabs';
+import { AUTO_WALLETS, type AutoWalletId } from './services/autoTrade/config';
 import { AutoRuleBoard } from './components/dashboard/AutoRuleBoard';
 import { V41BoardRC3 } from './components/v41/V41BoardRC3';
 import { ActiveTradesPanel } from './components/journal/ActiveTradesPanel';
@@ -104,6 +108,7 @@ export default function App() {
   const [showMatrix, setShowMatrix] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('signals');
   const [signalBoardTab, setSignalBoardTab] = useState<'auto' | 'v41'>('auto');
+  const [walletId, setWalletId] = useState<AutoWalletId>('1');
   const [settingsFocusCapital, setSettingsFocusCapital] = useState(false);
 
   useEffect(() => {
@@ -174,11 +179,6 @@ export default function App() {
   const goToCapitalSettings = () => {
     setSettingsFocusCapital(true);
     setActiveTab('settings');
-  };
-
-  const handleCapitalUpdated = () => {
-    void runUnifiedScan(true);
-    void fetchAndAnalyze();
   };
 
   const handleMilestoneConfirm = () => {
@@ -426,11 +426,11 @@ export default function App() {
         >
           {IS_DESKTOP_ANALYSIS_UI && activeTab === 'journal' ? (
             <View style={styles.section}>
-              <JournalScreen signalRows={signalBoard.rows} v41Rows={v41Rows} />
+              <JournalScreen walletId={walletId} onWalletChange={setWalletId} signalRows={signalBoard.rows} v41Rows={v41Rows} />
             </View>
           ) : IS_DESKTOP_ANALYSIS_UI && activeTab === 'insights' ? (
             <View style={styles.section}>
-              <InsightsScreen />
+              <InsightsScreen walletId={walletId} onWalletChange={setWalletId} />
             </View>
           ) : IS_DESKTOP_ANALYSIS_UI && activeTab === 'performance' ? (
             <View style={styles.section}>
@@ -438,10 +438,7 @@ export default function App() {
             </View>
           ) : activeTab === 'settings' ? (
             <View style={styles.section}>
-              <SettingsScreen
-                focusCapital={settingsFocusCapital}
-                onCapitalUpdated={handleCapitalUpdated}
-              />
+              <SettingsScreen focusCapital={settingsFocusCapital} />
             </View>
           ) : (
           <>
@@ -495,7 +492,18 @@ export default function App() {
 
             {signalBoardTab === 'auto' ? (
               <ErrorBoundary scope="AutoRuleBoard" fallbackTitle="Lỗi bảng tín hiệu">
-                <AutoRuleBoard markBySymbol={markPricesBySymbol} />
+                <WalletTabs value={walletId} onChange={setWalletId} />
+                <WalletSummaryCard walletId={walletId} markBySymbol={markPricesBySymbol} />
+                <View style={styles.ruleBoards}>
+                  {AUTO_WALLETS[walletId].rules.map((walletRule) => (
+                    <AutoRuleBoard
+                      key={`${walletId}${walletRule.rule.id}`}
+                      walletId={walletId}
+                      walletRule={walletRule}
+                      markBySymbol={markPricesBySymbol}
+                    />
+                  ))}
+                </View>
               </ErrorBoundary>
             ) : (
               <V41BoardRC3
@@ -509,7 +517,11 @@ export default function App() {
           </View>
 
           <View style={styles.section}>
-            <ActiveTradesPanel signalRows={signalBoard.rows} v41Rows={v41Rows} />
+            <ActiveTradesPanel walletId={walletId} signalRows={signalBoard.rows} v41Rows={v41Rows} />
+          </View>
+
+          <View style={styles.section}>
+            <WalletClosedTrades key={walletId} walletId={walletId} />
           </View>
 
           {/* Task 14.6.1 — Signal tab trading-only: Intelligence / advanced analysis panels removed. */}
@@ -572,6 +584,9 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: SPACING.xxl,
+  },
+  ruleBoards: {
+    gap: SPACING.md,
   },
   signalBoardTabRow: {
     flexDirection: 'row',

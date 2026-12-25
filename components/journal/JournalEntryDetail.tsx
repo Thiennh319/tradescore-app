@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AiTradeJournalEntry } from '../../constants/aiJournal';
-import { useAutoStopLoss } from '../../store/useAutoTradeStore';
+import { useAutoTradeById } from '../../store/useAutoTradeStore';
 import { COLORS, SCORER_LAYER_NAMES, type ScorerLayerId } from '../../constants/scoring';
 import { RADIUS, SPACING } from '../../constants/theme';
 import { calculateEntryQuality, resolveJournalCloseReasonDisplay, resolveJournalDisplayStatus, resolveJournalOpenReasonDisplay } from '../../services/journalService';
+import { autoRuleOfTrade } from '../../services/autoTrade/config';
 import {
   getRecommendationLogForTrade,
   type RecommendationLogEntry,
@@ -39,7 +40,8 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
     void getRecommendationLogForTrade(entry.id).then(setRecLog);
   }, [entry?.id, entry?.outcome.status]);
 
-  const autoStopLoss = useAutoStopLoss(entry?.id);
+  const autoTrade = useAutoTradeById(entry?.id);
+  const autoStopLoss = autoTrade?.stopLoss;
   if (!entry) return null;
   const sym = entry.symbol as import('../../constants/scoring').AppTradeSymbol;
   const quality = calculateEntryQuality(entry);
@@ -68,7 +70,10 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
           <Row label="Phiên" value={`${entry.market.sessionType} · ${entry.market.hourVN}h VN`} />
 
           {entry.strategySource === 'AUTO' ? (
-            <Row label="Quy tắc" value={entry.scoring.decision} />
+            <Row
+              label="Quy tắc"
+              value={autoRuleOfTrade(entry.id)?.name ?? entry.scoring.decision}
+            />
           ) : (
             <>
               <Text style={styles.section}>Chấm điểm</Text>
@@ -99,6 +104,15 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
           ) : null}
           {entry.outcome.pnlUSDT != null ? (
             <Row label="PnL" value={formatSignedUsdt(entry.outcome.pnlUSDT)} />
+          ) : null}
+          {autoTrade?.feeUsdt != null ? (
+            <Row label="Phí Binance" value={`-${autoTrade.feeUsdt.toFixed(3)} USDT`} />
+          ) : null}
+          {autoTrade?.funding?.length ? (
+            <Row
+              label="Funding"
+              value={`${formatSignedUsdt(autoTrade.funding.reduce((sum, f) => sum + f.amount, 0), 3)} (${autoTrade.funding.length} kỳ)`}
+            />
           ) : null}
           {entry.outcome.holdingTimeMinutes != null ? (
             <Row label="Giữ" value={`${entry.outcome.holdingTimeMinutes} phút`} />
