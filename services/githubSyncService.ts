@@ -171,7 +171,7 @@ function pendingUploadKey(fileName: DriveFileName): string {
 async function loadPendingFileNames(): Promise<DriveFileName[]> {
   const pending: DriveFileName[] = [];
   for (const fileName of Object.values(DRIVE_FILE_NAMES)) {
-    const stored = await persistGetJson<DriveFileWrapper<unknown>>(pendingUploadKey(fileName));
+    const stored = await persistGetJson<unknown>(pendingUploadKey(fileName));
     if (stored) pending.push(fileName);
   }
   return pending;
@@ -181,13 +181,10 @@ async function clearPendingUploads(fileNames: DriveFileName[]): Promise<void> {
   await Promise.all(fileNames.map((fileName) => persistRemoveItem(pendingUploadKey(fileName))));
 }
 
-async function persistFailedBatch(
-  payloads: Record<string, DriveFileWrapper<unknown>>,
-): Promise<void> {
+/** Chỉ đánh dấu: lần tải lại luôn lấy dữ liệu mới nhất. */
+async function markPendingUploads(fileNames: string[]): Promise<void> {
   await Promise.all(
-    Object.entries(payloads).map(([fileName, wrapper]) =>
-      persistSetJson(pendingUploadKey(fileName as DriveFileName), wrapper),
-    ),
+    fileNames.map((fileName) => persistSetJson(pendingUploadKey(fileName as DriveFileName), true)),
   );
 }
 
@@ -397,7 +394,6 @@ async function syncFilesBatch(fileNames: DriveFileName[]): Promise<{
   const syncedOut: DriveFileName[] = [];
   const failed: DriveFileName[] = [];
   const batch: Record<string, string> = {};
-  const wrappers: Record<string, DriveFileWrapper<unknown>> = {};
 
   for (const fileName of uniqueNames) {
     let built = await buildFilePayload(fileName);
@@ -413,7 +409,6 @@ async function syncFilesBatch(fileNames: DriveFileName[]): Promise<{
       continue;
     }
     batch[built.fileName] = built.content;
-    wrappers[built.fileName] = built.wrapper;
   }
 
   if (Object.keys(batch).length === 0) {
@@ -434,8 +429,8 @@ async function syncFilesBatch(fileNames: DriveFileName[]): Promise<{
 
   console.error('[DriveSync] ❌ Batch upload failed:', result.error, result.message);
   try {
-    await persistFailedBatch(wrappers);
-    console.log(`[DriveSync] Persisted pending batch (${Object.keys(wrappers).length} files)`);
+    await markPendingUploads(Object.keys(batch));
+    console.log(`[DriveSync] Persisted pending batch (${Object.keys(batch).length} files)`);
     scheduleBatchRetry();
   } catch (e) {
     console.error('[DriveSync] Failed to persist pending batch:', e);

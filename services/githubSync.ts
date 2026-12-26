@@ -64,14 +64,15 @@ export async function downloadFile(fileName: string): Promise<GistResult<string>
     }
     const gist = gistResult.gist;
     const files = gist.files as
-      | Record<string, { content?: string; raw_url?: string }>
+      | Record<string, { content?: string; raw_url?: string; truncated?: boolean }>
       | undefined;
     const file = files?.[fileName];
     if (!file) {
       console.log(`[GitHubGist] downloadFile: ${fileName} not found in gist`);
       return { success: false, error: 'NOT_FOUND', message: `File not found in gist: ${fileName}` };
     }
-    const content = file.content ?? null;
+    // GitHub chỉ trả kèm khoảng 1 MB đầu của mỗi file; phần đủ nằm ở raw_url.
+    const content = file.truncated ? null : (file.content ?? null);
     if (content == null) {
       const rawUrl = file.raw_url;
       if (!rawUrl) return { success: false, error: 'NOT_FOUND' };

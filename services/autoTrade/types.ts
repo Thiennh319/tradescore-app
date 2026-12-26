@@ -50,6 +50,11 @@ export interface AutoTrade {
   entryTime: number;
   /** Giá khớp thật: giá bán (LONG) hoặc giá mua (SHORT) tốt nhất lúc vào. */
   entryPrice: number;
+  /**
+   * Giá vào trung bình của vị thế trên sàn, khi hai lệnh cùng đồng, cùng chiều gộp làm một.
+   * Không có nghĩa là lệnh đứng riêng, giá vào của vị thế chính là `entryPrice`.
+   */
+  positionEntry?: number;
   /** SL hiện tại; với lệnh có `trail` thì chỉ dời theo hướng có lợi. */
   stopLoss: number;
   /** Hết thời gian này thì đóng; không có là giữ tới khi đổi xu hướng. */

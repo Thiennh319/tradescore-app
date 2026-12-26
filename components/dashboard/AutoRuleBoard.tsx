@@ -64,7 +64,7 @@ function PairCard({ row, price }: { row: AutoRuleRow; price?: number }) {
 
 function exitText(rule: AutoRule): string {
   return rule.kind === 'TREND_4H'
-    ? `Thoát lệnh: SL cố định cách ${rule.stopDailyAtr} ATR ngày, hoặc khi xu hướng 4 giờ đổi chiều`
+    ? `Thoát lệnh: SL cách ${rule.stopDailyAtr} ATR ngày, dời về hòa vốn khi giá đi đúng hướng ${rule.breakEvenAtr} ATR ngày, hoặc khi xu hướng 4 giờ đổi chiều`
     : `Thoát lệnh: SL đi theo giá tốt nhất, cách ${rule.trailAtr} ATR, không đặt TP, giữ tối đa ${rule.maxHoldMs / HOUR_MS} giờ`;
 }
 

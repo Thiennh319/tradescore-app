@@ -14,6 +14,7 @@ import {
   computeTradeCosts,
   liquidationCosts,
   liquidationPrice,
+  quantityOf,
   roundPrice,
   sign,
   slippedExit,
@@ -58,12 +59,34 @@ export function walletCapital(wallet: AutoWallet): number {
   );
 }
 
-/** Vốn còn trống sau ký quỹ và phí vào của các lệnh đang mở. */
+/** Vốn còn trống sau ký quỹ, phí vào và funding của các lệnh đang mở. */
 export function freeCapital(wallet: AutoWallet): number {
-  return wallet.trades.reduce(
-    (sum, t) => (t.status === 'OPEN' ? sum - t.marginUsdt * (1 + t.leverage * TAKER_FEE_RATE) : sum),
-    walletCapital(wallet),
-  );
+  return wallet.trades.reduce((sum, t) => {
+    if (t.status !== 'OPEN') return sum;
+    const funding = (t.funding ?? []).reduce((total, f) => total + f.amount, 0);
+    return sum - t.marginUsdt * (1 + t.leverage * TAKER_FEE_RATE) + funding;
+  }, walletCapital(wallet));
+}
+
+/** Các lệnh đang mở nằm chung một vị thế trên sàn: cùng đồng, cùng chiều. */
+export const positionLegs = (
+  trades: AutoTrade[],
+  { symbol, direction }: Pick<AutoTrade, 'symbol' | 'direction'>,
+): AutoTrade[] =>
+  trades.filter((t) => t.status === 'OPEN' && t.symbol === symbol && t.direction === direction);
+
+/**
+ * Thêm lệnh mới vào ví. Binance gộp lệnh cùng đồng, cùng chiều thành một vị thế
+ * với giá vào trung bình; mỗi lệnh vẫn giữ SL và quy tắc thoát riêng.
+ */
+export function addTrade(trades: AutoTrade[], trade: AutoTrade): AutoTrade[] {
+  const legs = positionLegs(trades, trade);
+  if (legs.length === 0) return [...trades, trade];
+  const all = [...legs, trade];
+  const quantity = all.reduce((sum, t) => sum + quantityOf(t), 0);
+  const value = all.reduce((sum, t) => sum + quantityOf(t) * (t.positionEntry ?? t.entryPrice), 0);
+  const positionEntry = value / quantity;
+  return [...trades.map((t) => (legs.includes(t) ? { ...t, positionEntry } : t)), { ...trade, positionEntry }];
 }
 
 /** Giá trị một lệnh mới theo tỷ lệ vốn, không vượt phần vốn còn trống. */
@@ -78,10 +101,14 @@ export function orderNotional(wallet: AutoWallet, marginRatio: number, leverage:
 /**
  * Quy tắc xu hướng 4H: lệnh bị dừng trước khi xu hướng đổi thì đồng đó nghỉ
  * tới lần đổi chiều kế tiếp, không vào lại ngay ở nến sau.
+ * Riêng lệnh dừng ở SL hòa vốn thì được vào lại khi nến 4 giờ kế tiếp đóng.
  */
 export function blockStopped(wallet: AutoWallet, closed: AutoTrade[]): AutoWallet {
   const stopped = closed.filter(
-    (t) => AUTO_RULES[t.ruleId].kind === 'TREND_4H' && t.exitReason !== 'TREND',
+    (t) =>
+      AUTO_RULES[t.ruleId].kind === 'TREND_4H' &&
+      t.exitReason !== 'TREND' &&
+      !(t.exitReason === 'SL' && isBreakEvenStop(t)),
   );
   if (stopped.length === 0) return wallet;
   const blocks = stopped.map((t) => [slotKey(t.ruleId, t.symbol), t.direction]);
@@ -197,6 +224,27 @@ function trailStop(trade: AutoTrade, k: Kline): AutoTrade {
   };
 }
 
+/**
+ * Quy tắc xu hướng 4H: nến vừa đóng đã đi đúng hướng đủ xa thì dời SL về hòa vốn, rồi để yên.
+ * Tính từ số liệu lưu sẵn trong lệnh, nên lệnh mở trước khi có quy tắc này cũng áp dụng được.
+ */
+function moveToBreakEven(trade: AutoTrade, k: Kline): AutoTrade {
+  const rule = AUTO_RULES[trade.ruleId];
+  if (rule.kind !== 'TREND_4H' || !('trend' in trade.inputs) || isBreakEvenStop(trade)) return trade;
+  const side = sign(trade.direction);
+  const gain = side * ((side > 0 ? k.high : k.low) - trade.entryPrice);
+  if (gain < rule.breakEvenAtr * trade.inputs.trend.dailyAtr) return trade;
+  return { ...trade, stopLoss: stopAt(trade, trade.entryPrice * (1 + side * rule.breakEvenCost)) };
+}
+
+/** SL của lệnh xu hướng 4H đã dời về hòa vốn. */
+export function isBreakEvenStop(trade: AutoTrade): boolean {
+  return (
+    AUTO_RULES[trade.ruleId].kind === 'TREND_4H' &&
+    sign(trade.direction) * (trade.stopLoss - trade.entryPrice) > 0
+  );
+}
+
 /** SL đã dời khỏi mức ban đầu, tức lệnh đóng vì giá quay đầu. */
 export function isTrailedStop(trade: AutoTrade): boolean {
   if (!trade.trail) return false;
@@ -207,46 +255,73 @@ export function isTrailedStop(trade: AutoTrade): boolean {
 /**
  * Dò nến đã đóng theo thứ tự thời gian — nhờ vậy lệnh vẫn chốt đúng giá, đúng lúc
  * kể cả khi điện thoại tắt hoặc mất mạng giữa chừng.
+ * SL xét theo giá khớp; thanh lý xét theo nến giá mark (`marks`), thiếu nến nào thì dùng giá khớp.
  */
-export function applyCandles(trade: AutoTrade, candles: Kline[]): AutoTrade {
+export function applyCandles(trade: AutoTrade, candles: Kline[], marks: Kline[] = []): AutoTrade {
   if (trade.status !== 'OPEN') return trade;
   const long = trade.direction === 'LONG';
   const deadline = deadlineOf(trade);
+  const markAt = new Map(marks.map((k) => [k.openTime, k]));
   let next = trade;
   for (const k of candles) {
     // Nến chứa thời điểm vào lệnh có giá trước khi vào → bỏ, đã có kiểm tra giá hiện tại.
     if (k.openTime < trade.entryTime || k.closeTime <= next.checkedUntil) continue;
     if (k.openTime >= deadline) return closeTrade(next, slippedExit(trade.direction, k.open), deadline, 'TIME');
     const liq = liquidationPrice(next);
+    const mark = markAt.get(k.openTime) ?? k;
     // Bị thanh lý khi giá nhảy qua mức đó, hoặc chạm mức đó trước khi tới SL.
     const liqFirst = long ? liq > next.stopLoss : liq < next.stopLoss;
-    if (long ? (liqFirst ? k.low : k.open) <= liq : (liqFirst ? k.high : k.open) >= liq) {
+    if (long ? (liqFirst ? mark.low : mark.open) <= liq : (liqFirst ? mark.high : mark.open) >= liq) {
       return closeTrade(next, liq, k.closeTime, 'LIQ');
     }
     if (long ? k.low <= next.stopLoss : k.high >= next.stopLoss) {
       const fill = long ? Math.min(k.open, next.stopLoss) : Math.max(k.open, next.stopLoss);
       return closeTrade(next, slippedExit(trade.direction, fill), k.closeTime, 'SL');
     }
-    next = { ...trailStop(next, k), checkedUntil: k.closeTime, lastPrice: k.close };
+    next = { ...moveToBreakEven(trailStop(next, k), k), checkedUntil: k.closeTime, lastPrice: k.close };
   }
   return next;
 }
 
-/** `price` là giá khớp gần nhất để xét SL; `fill` là giá sẽ khớp nếu đóng ngay. */
+export const isBeyondStop = (trade: AutoTrade, price: number): boolean =>
+  trade.direction === 'LONG' ? price <= trade.stopLoss : price >= trade.stopLoss;
+
+/**
+ * Giá khớp của lệnh SL đặt sẵn trên sàn: khớp ngay khi giá chạm SL, không đợi app chạy.
+ * `minutes` là nến 1 phút từ lần kiểm tra trước; `fill` là giá nếu bán ngay bây giờ,
+ * chỉ dùng khi giá đã ở bên kia SL từ trước lúc SL được dời tới đó.
+ */
+export function restingStopFill(trade: AutoTrade, minutes: Kline[], fill: number): number {
+  const long = trade.direction === 'LONG';
+  const hit = minutes.find(
+    (k) => k.openTime > trade.checkedUntil && isBeyondStop(trade, long ? k.low : k.high),
+  );
+  if (!hit && isBeyondStop(trade, trade.lastPrice ?? trade.entryPrice)) return fill;
+  const from = hit?.open ?? trade.stopLoss;
+  return slippedExit(trade.direction, isBeyondStop(trade, from) ? from : trade.stopLoss);
+}
+
+export interface PriceFills {
+  /** Giá khớp nếu đóng ngay bây giờ. */
+  fill?: number;
+  /** Giá khớp của SL đặt sẵn trên sàn. */
+  stopFill?: number;
+  /** Giá mark, để xét thanh lý. */
+  mark?: number;
+}
+
+/** `price` là giá khớp gần nhất, dùng để xét SL. */
 export function applyPrice(
   trade: AutoTrade,
   price: number,
   now: number,
-  fill: number = slippedExit(trade.direction, price),
+  { fill = slippedExit(trade.direction, price), stopFill = fill, mark = price }: PriceFills = {},
 ): AutoTrade {
   if (trade.status !== 'OPEN') return trade;
   const long = trade.direction === 'LONG';
   const liq = liquidationPrice(trade);
-  if (long ? price <= liq : price >= liq) return closeTrade(trade, liq, now, 'LIQ');
-  if (long ? price <= trade.stopLoss : price >= trade.stopLoss) {
-    // Giá đã vượt SL lúc kiểm tra: khớp ở giá xấu hơn, không tính đẹp ở đúng SL.
-    return closeTrade(trade, fill, now, 'SL');
-  }
+  if (long ? mark <= liq : mark >= liq) return closeTrade(trade, liq, now, 'LIQ');
+  if (isBeyondStop(trade, price)) return closeTrade(trade, stopFill, now, 'SL');
   if (now >= deadlineOf(trade)) return closeTrade(trade, fill, now, 'TIME');
   return { ...trade, lastPrice: price };
 }

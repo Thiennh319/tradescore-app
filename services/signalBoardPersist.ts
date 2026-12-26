@@ -16,7 +16,11 @@ export async function savePersistedSignalBoard(
   scannedAt: number,
 ): Promise<void> {
   const payload: PersistedSignalBoard = { timeframe, rows, scannedAt };
-  await storageSetItem(STORAGE_KEY, JSON.stringify(payload));
+  try {
+    await storageSetItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Bản lưu tạm: ghi lỗi thì vẫn còn bảng trong RAM để hiển thị và tải lên.
+  }
 }
 
 export async function loadPersistedSignalBoard(

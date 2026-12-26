@@ -12,8 +12,21 @@ import type { AutoTrade, FundingEvent } from './types';
 export const TAKER_FEE_RATE = 0.0005;
 /** Trượt giá giả định khi không có giá mua/bán lúc khớp (dò lại theo nến, STOP tay). */
 export const ASSUMED_SLIPPAGE = 0.0002;
-/** Tỷ lệ ký quỹ duy trì giả định; bảng bậc thật của Binance cần khóa API nên không đọc được. */
-export const MAINTENANCE_MARGIN_RATE = 0.01;
+/**
+ * Tỷ lệ ký quỹ duy trì bậc 1 của Binance (đọc ngày 25/12/2026), dùng cho vị thế dưới 10.000 USDT.
+ * Phí thanh lý của sàn (1,25% đến 1,5%) lớn hơn các mức này, nên bị thanh lý là mất hết ký quỹ.
+ */
+export const MAINTENANCE_MARGIN_RATE: Record<string, number> = {
+  AVAXUSDT: 0.005,
+  BNBUSDT: 0.005,
+  BTCUSDT: 0.004,
+  ETHUSDT: 0.004,
+  LINKUSDT: 0.005,
+  NEARUSDT: 0.01,
+  SOLUSDT: 0.005,
+  XRPUSDT: 0.005,
+};
+const DEFAULT_MAINTENANCE_MARGIN_RATE = 0.01;
 
 /** Bản dự phòng khi không tải được exchangeInfo (lấy từ Binance ngày 25/12/2026). */
 export const FALLBACK_FILTERS: Record<string, ExchangeFilters> = {
@@ -49,9 +62,16 @@ export function slippedExit(direction: TradeDirection, price: number): number {
   return price * (1 - sign(direction) * ASSUMED_SLIPPAGE);
 }
 
-export function liquidationPrice(t: Pick<AutoTrade, 'direction' | 'entryPrice' | 'leverage'>): number {
-  const s = sign(t.direction);
-  return (t.entryPrice * (1 - s / t.leverage)) / (1 - s * MAINTENANCE_MARGIN_RATE);
+type PositionTerms = Pick<AutoTrade, 'symbol' | 'direction' | 'entryPrice' | 'positionEntry' | 'leverage'>;
+
+/** Giá mà tại đó vị thế mất đúng bằng ký quỹ của nó. */
+const bankruptcyPrice = (t: PositionTerms): number =>
+  (t.positionEntry ?? t.entryPrice) * (1 - sign(t.direction) / t.leverage);
+
+/** Hai lệnh đã gộp thành một vị thế thì có chung một giá thanh lý. */
+export function liquidationPrice(t: PositionTerms): number {
+  const rate = MAINTENANCE_MARGIN_RATE[t.symbol] ?? DEFAULT_MAINTENANCE_MARGIN_RATE;
+  return bankruptcyPrice(t) / (1 - sign(t.direction) * rate);
 }
 
 export interface TradeCosts {
@@ -72,10 +92,9 @@ export function computeTradeCosts(trade: AutoTrade, exitPrice: number): TradeCos
   return { gross, entryFee, exitFee, funding, net: gross - entryFee - exitFee + funding };
 }
 
-/** Bị thanh lý: mất toàn bộ ký quỹ của lệnh, phần dư (nếu có) coi như phí thanh lý. */
+/** Bị thanh lý: vị thế mất toàn bộ ký quỹ, phần dư sau thanh lý sàn thu làm phí. */
 export function liquidationCosts(trade: AutoTrade): TradeCosts {
-  const { entryFee, funding } = computeTradeCosts(trade, trade.entryPrice);
-  const gross = -trade.marginUsdt;
+  const { gross, entryFee, funding } = computeTradeCosts(trade, bankruptcyPrice(trade));
   return { gross, entryFee, exitFee: 0, funding, net: gross - entryFee + funding };
 }
 

@@ -6,8 +6,9 @@ import {
   type AutoWalletId,
 } from '../../services/autoTrade/config';
 import { createWallet } from '../../services/autoTrade/engine';
-import { percentOf, summarizeWallet } from '../../services/autoTrade/walletView';
+import { percentOf, summarizeWallet, walletPositions } from '../../services/autoTrade/walletView';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
+import { formatUsdPrice } from '../../utils/formatPrice';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 
 export const pnlColor = (value: number): string => {
@@ -34,6 +35,7 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
   const wallet = useAutoTradeStore((s) => s.state?.wallets[walletId]) ?? createWallet();
   const { name, rules } = AUTO_WALLETS[walletId];
   const s = summarizeWallet(wallet, Date.now(), markBySymbol);
+  const positions = walletPositions(wallet);
   const sizes = rules
     .map(({ rule, marginRatio, leverage }) => {
       const size = `${marginRatio * 100}% vốn, đòn bẩy ${leverage}x`;
@@ -65,6 +67,13 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
       <Text style={styles.meta}>
         Ký quỹ mỗi lệnh: {sizes} · còn trống {s.freeCapital.toFixed(2)} USDT
       </Text>
+      {positions.map((p) => (
+        <Text key={`${p.symbol}-${p.direction}`} style={styles.meta}>
+          Vị thế {p.direction} {p.symbol.replace('USDT', '')}: giá vào {formatUsdPrice(p.symbol, p.entryPrice)}, thanh lý
+          ở {formatUsdPrice(p.symbol, p.liquidationPrice)}
+          {p.orderCount > 1 ? ` (gộp ${p.orderCount} lệnh)` : ''}
+        </Text>
+      ))}
     </View>
   );
 }

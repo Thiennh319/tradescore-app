@@ -835,6 +835,47 @@ export async function fetchTickerPrice(symbol: TradeSymbol): Promise<TickerPrice
   return { symbol, price: payload, fromCache, cachedAt };
 }
 
+/** Nến 1 phút đã đóng, để tìm đúng phút giá chạm SL; không dùng để chấm điểm. */
+export async function fetchMinuteKlines(
+  symbol: TradeSymbol,
+  limit: number,
+): Promise<Pick<KlinesResult, 'klines' | 'fromCache'>> {
+  const { payload, fromCache } = await binanceGet(
+    '/fapi/v1/klines',
+    { symbol, interval: '1m', limit },
+    `klines:${symbol}:1m`,
+    parseKlines,
+  );
+  return { klines: dropUnclosedCandle(payload), fromCache };
+}
+
+/** Giá mark: Binance dùng giá này, không phải giá khớp, để xét thanh lý. */
+export async function fetchMarkPrice(symbol: TradeSymbol): Promise<TickerPriceResult> {
+  const { payload, fromCache, cachedAt } = await binanceGet(
+    '/fapi/v1/premiumIndex',
+    { symbol },
+    `markPrice:${symbol}`,
+    (json) => Number((json as { markPrice: string }).markPrice),
+    TICKER_CACHE_TTL_MS,
+  );
+  return { symbol, price: payload, fromCache, cachedAt };
+}
+
+/** Nến của giá mark, cùng khung và giờ mở với nến giá khớp. */
+export async function fetchMarkPriceKlines(
+  symbol: TradeSymbol,
+  timeframe: Timeframe,
+  limit: number,
+): Promise<KlinesResult> {
+  const { payload, fromCache, cachedAt } = await binanceGet(
+    '/fapi/v1/markPriceKlines',
+    { symbol, interval: timeframe, limit },
+    `markKlines:${symbol}:${timeframe}`,
+    parseKlines,
+  );
+  return { symbol, timeframe, klines: dropUnclosedCandle(payload), fromCache, cachedAt };
+}
+
 /** 24h price change percent — used for BTC condition layer on alt pairs */
 export async function fetch24hTickerChange(symbol: TradeSymbol): Promise<number> {
   const storageKey = `ticker24h:${symbol}`;

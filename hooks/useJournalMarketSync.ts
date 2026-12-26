@@ -24,7 +24,7 @@ import { useTradeStore } from '../store/useTradeStore';
 
 function autoExitLabel(tradeId: string): string {
   return autoRuleOfTrade(tradeId)?.kind === 'TREND_4H'
-    ? 'Tự động, SL cố định, thoát khi xu hướng 4H đổi'
+    ? 'Tự động, SL dời về hòa vốn khi lãi đủ xa, thoát khi xu hướng 4H đổi'
     : 'Tự động, SL chạy theo giá';
 }
 

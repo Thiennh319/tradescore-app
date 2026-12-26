@@ -1,6 +1,6 @@
-import type { AutoWallet } from './types';
-import { freeCapital, walletCapital } from './engine';
-import { computeTradeCosts, slippedExit } from './exchange';
+import type { AutoTrade, AutoWallet } from './types';
+import { freeCapital, positionLegs, walletCapital } from './engine';
+import { computeTradeCosts, liquidationPrice, quantityOf, roundPrice, slippedExit } from './exchange';
 
 const WEEK_MS = 7 * 86_400_000;
 
@@ -42,6 +42,30 @@ export function summarizeWallet(
     openCount: open.length,
     openPnl,
   };
+}
+
+/** Một vị thế như Binance sẽ hiện: lệnh cùng đồng, cùng chiều gộp làm một. */
+export interface WalletPosition extends Pick<AutoTrade, 'symbol' | 'direction'> {
+  quantity: number;
+  entryPrice: number;
+  liquidationPrice: number;
+  orderCount: number;
+}
+
+export function walletPositions({ trades }: AutoWallet): WalletPosition[] {
+  const firstLegs = trades.filter((t) => t.status === 'OPEN' && positionLegs(trades, t)[0] === t);
+  return firstLegs.map((t) => {
+    const legs = positionLegs(trades, t);
+    const price = (value: number) => (t.tickSize ? roundPrice(value, t.tickSize) : value);
+    return {
+      symbol: t.symbol,
+      direction: t.direction,
+      quantity: legs.reduce((sum, leg) => sum + quantityOf(leg), 0),
+      entryPrice: price(t.positionEntry ?? t.entryPrice),
+      liquidationPrice: price(liquidationPrice(t)),
+      orderCount: legs.length,
+    };
+  });
 }
 
 export const percentOf = (value: number, base: number): number => (base > 0 ? (value / base) * 100 : 0);

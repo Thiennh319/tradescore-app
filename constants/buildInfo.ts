@@ -6,6 +6,8 @@ export const BUILD_INFO = {
   /** Set at build via scripts/stamp-build-date.mjs (Asia/Ho_Chi_Minh YYYY-MM-DD). */
   buildDate: BUILD_DATE_YMD,
   changelog: [
+    'V2.0.5 (bản dựng 26/12): sửa lỗi bộ nhớ lưu trên điện thoại bị đầy, làm kết quả tự động trade gửi về web chậm; nhật ký và lệnh lưu riêng từng năm; quy tắc, ví và nhật ký giữ nguyên',
+    'V2.0.5 (bản dựng tối 25/12): quy tắc Xu hướng 4 giờ tự dời SL về hòa vốn khi giá đi đúng hướng 1 ATR ngày; gộp vị thế, thanh lý theo giá mark và khớp SL như Binance; giữ nguyên ví và nhật ký',
     'V2.0.5: bốn ví giả lập 100 USDT chạy song song (V3 hiện tại, Lọc BTC 7 ngày, Xu hướng 4 giờ, Ví chung), danh sách lệnh và nhật ký riêng từng ví; xóa lịch sử cũ',
     'V2.0.4 (bản dựng 25/12): lệnh AUTO tính phí, funding, giá mua/bán, cỡ lệnh tối thiểu và thanh lý như Binance Futures',
     'V2.0.4: giữ nhịp chạy mỗi phút khi app ở nền trên máy Samsung',

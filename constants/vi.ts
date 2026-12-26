@@ -154,6 +154,10 @@ export const vi = {
       'Ví này chưa có lệnh. Lệnh sẽ tự hiện ở đây khi điện thoại vào lệnh.',
     releaseTitle: 'v2.0.5',
     releaseNotes: [
+      'Sửa lỗi bộ nhớ lưu trên điện thoại bị đầy, làm kết quả gửi về web chậm từng lúc',
+      'Nhật ký và lệnh của các ví được lưu riêng từng năm, dùng nhiều năm không bị đầy',
+      'Quy tắc Xu hướng 4 giờ (ví 3 và ví 4) tự dời SL về hòa vốn khi giá đã đi đúng hướng đủ xa',
+      'Giống Binance hơn: lệnh cùng đồng, cùng chiều gộp một vị thế; thanh lý theo giá mark; SL khớp ngay lúc giá chạm',
       'Bốn ví giả lập chạy song song, mỗi ví bắt đầu với 100 USDT, đòn bẩy 5x',
       'Mỗi ví có danh sách lệnh và nhật ký riêng',
       'Lịch sử của các bản trước đã được xóa để bắt đầu lại',

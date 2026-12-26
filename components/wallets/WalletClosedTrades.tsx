@@ -4,6 +4,7 @@ import { COLORS } from '../../constants/scoring';
 import { PANEL, SPACING } from '../../constants/theme';
 import { symbolLabelVi } from '../../constants/vi';
 import { AUTO_RULES, AUTO_WALLETS, HOUR_MS, type AutoWalletId } from '../../services/autoTrade/config';
+import { isBreakEvenStop } from '../../services/autoTrade/engine';
 import type { AutoTrade } from '../../services/autoTrade/types';
 import { percentOf } from '../../services/autoTrade/walletView';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
@@ -36,7 +37,7 @@ function exitLabel(trade: AutoTrade): string {
     case 'MANUAL':
       return 'Bạn bấm STOP';
     default:
-      return 'Chạm SL';
+      return isBreakEvenStop(trade) ? 'Chạm SL hòa vốn' : 'Chạm SL';
   }
 }
 

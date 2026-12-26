@@ -7,9 +7,13 @@ import {
   fetchExchangeFilters,
   fetchFundingRateHistoryResult,
   fetchKlines,
+  fetchMarkPrice,
+  fetchMarkPriceKlines,
+  fetchMinuteKlines,
   fetchTickerPrice,
   isBinanceTrafficBlocked,
   type ExchangeFilters,
+  type Kline,
 } from '../binanceApi';
 import { presentLocalNotification, PRICE_ALERT_CHANNEL_ID } from '../localNotification';
 import {
@@ -23,14 +27,17 @@ import {
   type WalletRule,
 } from './config';
 import {
+  addTrade,
   applyCandles,
   applyPrice,
   blockStopped,
   canOpen,
   closeForTrend,
   createAutoTradeState,
+  isBeyondStop,
   openTrade,
   orderNotional,
+  restingStopFill,
   slotKey,
 } from './engine';
 import { FALLBACK_FILTERS, fundingEvents, orderQuantity, slippedExit } from './exchange';
@@ -81,6 +88,8 @@ async function loadFilters(symbol: string, now: number): Promise<ExchangeFilters
 interface StepPrices {
   ticker: (symbol: string) => ReturnType<typeof fetchTickerPrice>;
   book: (symbol: string) => ReturnType<typeof fetchBookTicker>;
+  /** Giá mark; undefined khi không tải được, lúc đó xét thanh lý theo giá khớp. */
+  mark: (symbol: string) => Promise<number | undefined>;
 }
 
 function oncePerSymbol<T>(load: (symbol: string) => Promise<T>): (symbol: string) => Promise<T> {
@@ -104,6 +113,38 @@ async function exitFill(trade: AutoTrade, price: number, prices: StepPrices): Pr
   return slippedExit(trade.direction, price);
 }
 
+async function loadMarkPrice(symbol: string): Promise<number | undefined> {
+  try {
+    const { price, fromCache } = await fetchMarkPrice(symbol);
+    return !fromCache && price > 0 ? price : undefined;
+  } catch (e) {
+    console.warn('[autoTrade] premiumIndex', symbol, e);
+    return undefined;
+  }
+}
+
+async function loadMarkCandles(symbol: string, timeframe: Timeframe, limit: number): Promise<Kline[]> {
+  try {
+    const res = await fetchMarkPriceKlines(symbol, timeframe, limit);
+    return res.fromCache ? [] : res.klines;
+  } catch (e) {
+    console.warn('[autoTrade] markPriceKlines', symbol, e);
+    return [];
+  }
+}
+
+/** Giá khớp của SL khi giá hiện tại đã vượt qua nó giữa hai lần kiểm tra. */
+async function stopFill(trade: AutoTrade, now: number, fill: number): Promise<number> {
+  try {
+    const minutes = Math.ceil((now - trade.checkedUntil) / 60_000) + 1;
+    const res = await fetchMinuteKlines(trade.symbol, minutes);
+    if (!res.fromCache) return restingStopFill(trade, res.klines, fill);
+  } catch (e) {
+    console.warn('[autoTrade] klines 1m', trade.symbol, e);
+  }
+  return fill;
+}
+
 async function updateOpenTrade(open: AutoTrade, now: number, prices: StepPrices): Promise<AutoTrade> {
   // Funding trước: lệnh có thể đóng ngay bên dưới và cần đủ các kỳ đã qua.
   const trade = await updateFunding(open, now);
@@ -114,13 +155,17 @@ async function updateOpenTrade(open: AutoTrade, now: number, prices: StepPrices)
     const res = await fetchKlines(trade.symbol, timeframe, limit);
     // Dữ liệu cache không chứng minh được khoảng thời gian vừa qua → chờ lượt sau.
     if (res.fromCache) return trade;
-    next = applyCandles(trade, res.klines);
+    next = applyCandles(trade, res.klines, await loadMarkCandles(trade.symbol, timeframe, limit));
     if (next.status !== 'OPEN') return next;
   }
   const ticker = await prices.ticker(trade.symbol);
   if (ticker.fromCache) return next;
   const fill = await exitFill(trade, ticker.price, prices);
-  next = applyPrice(next, ticker.price, now, fill);
+  next = applyPrice(next, ticker.price, now, {
+    fill,
+    stopFill: isBeyondStop(next, ticker.price) ? await stopFill(next, now, fill) : fill,
+    mark: await prices.mark(trade.symbol),
+  });
   if (next.status !== 'OPEN') return next;
   return (await isTradeAgainstTrend(trade, now)) ? closeForTrend(next, fill, now) : next;
 }
@@ -129,7 +174,7 @@ async function notifyTrade(trade: AutoTrade): Promise<void> {
   const coin = trade.symbol.replace('USDT', '');
   const opened = trade.status === 'OPEN';
   const tag = `[Mô phỏng · ${AUTO_WALLETS[trade.walletId].shortName}]`;
-  const stopNote = trade.trail ? 'SL chạy theo giá, bắt đầu ở' : 'SL cố định ở';
+  const stopNote = trade.trail ? 'SL chạy theo giá, bắt đầu ở' : 'SL ở';
   await presentLocalNotification({
     title: opened
       ? `${tag} Đã vào ${trade.direction} ${coin}`
@@ -239,7 +284,7 @@ async function enterNewTrades(
       wallet = {
         ...wallet,
         blocked,
-        trades: trade ? [...wallet.trades, trade] : wallet.trades,
+        trades: trade ? addTrade(wallet.trades, trade) : wallet.trades,
         processed: { ...wallet.processed, [slot]: candle },
       };
     } catch (e) {
@@ -268,6 +313,7 @@ export async function stepAutoTrade(
   const prices: StepPrices = {
     ticker: oncePerSymbol(fetchTickerPrice),
     book: oncePerSymbol(fetchBookTicker),
+    mark: oncePerSymbol(loadMarkPrice),
   };
 
   const wallets = { ...prev.wallets };
@@ -293,6 +339,17 @@ export async function stepAutoTrade(
   };
 }
 
+/** Bộ nhớ máy lỗi thì kết quả vẫn còn trong RAM: báo lỗi lên màn hình và vẫn tải lên cho app web. */
+async function reportStorageError(write: () => Promise<void>): Promise<void> {
+  try {
+    await write();
+  } catch (e) {
+    console.error('[autoTrade] không lưu được vào bộ nhớ máy', e);
+    const lastError = `Không lưu được vào bộ nhớ điện thoại: ${e instanceof Error ? e.message : String(e)}`;
+    useAutoTradeStore.setState(({ state }) => (state ? { state: { ...state, lastError } } : {}));
+  }
+}
+
 let running = false;
 
 /** Gọi mỗi phút trên điện thoại. Web không bao giờ chạy — chỉ xem bản đồng bộ. */
@@ -313,9 +370,9 @@ export async function runAutoTrade(): Promise<void> {
       useTradeStore.getState().aiTradeJournal,
     );
     const { state, changed } = await stepAutoTrade(before, now);
-    await store.save(state);
     // Lưu trước rồi mới ghi nhật ký: nếu app bị tắt giữa chừng, lượt sau ghi bù phần thiếu.
-    await syncTradesToJournal(state);
+    await reportStorageError(() => store.save(state));
+    await reportStorageError(() => syncTradesToJournal(state));
     for (const trade of changed) await notifyTrade(trade);
     const { syncOnAction } = await import('../driveSyncService');
     await syncOnAction('AUTO_TRADE_UPDATED');

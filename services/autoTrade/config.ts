@@ -41,10 +41,14 @@ export interface PullbackRule extends AutoRuleBase {
   minBtcMove: number | null;
 }
 
-/** Theo EMA50/EMA200 khung 4H của chính đồng đó; SL cố định, giữ tới khi đổi chiều. */
+/** Theo EMA50/EMA200 khung 4H của chính đồng đó; SL chỉ dời một lần về hòa vốn, giữ tới khi đổi chiều. */
 export interface TrendRule extends AutoRuleBase {
   kind: 'TREND_4H';
   stopDailyAtr: number;
+  /** Giá đi đúng hướng được bấy nhiêu ATR ngày thì dời SL về hòa vốn. */
+  breakEvenAtr: number;
+  /** SL hòa vốn cách giá vào một khoảng đủ trả phí hai chiều và trượt giá. */
+  breakEvenCost: number;
 }
 
 export type AutoRule = PullbackRule | TrendRule;
@@ -75,11 +79,13 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
   C: {
     id: 'C',
     kind: 'TREND_4H',
-    strategyId: 'TREND_4H_EMA50_200_V1',
+    strategyId: 'TREND_4H_EMA50_200_BE_V2',
     name: 'Xu hướng 4 giờ',
     shortName: 'Xu hướng 4H',
     candleMs: 4 * HOUR_MS,
     stopDailyAtr: 3,
+    breakEvenAtr: 1,
+    breakEvenCost: 0.0014,
   },
 };
 

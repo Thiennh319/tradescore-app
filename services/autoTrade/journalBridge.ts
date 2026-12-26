@@ -10,7 +10,7 @@ import {
 } from '../journalService';
 import { getMarketContext } from '../marketContextCache';
 import { AUTO_RULES, AUTO_WALLET_IDS, AUTO_TRADE_CONFIG as C, HOUR_MS, type AutoWalletId } from './config';
-import { allTrades, blockStopped, createWallet, isTrailedStop, walletCapital } from './engine';
+import { allTrades, blockStopped, createWallet, isBreakEvenStop, isTrailedStop, walletCapital } from './engine';
 import { computeTradeCosts } from './exchange';
 import { TREND_4H_EXIT_REASON, TREND_STOP_REASON } from './trendStop';
 import type { AutoTrade, AutoTradeState, AutoWallet } from './types';
@@ -22,6 +22,7 @@ function closeReason(trade: AutoTrade): string | undefined {
   if (trade.exitReason === 'TREND') {
     return AUTO_RULES[trade.ruleId].kind === 'TREND_4H' ? TREND_4H_EXIT_REASON : TREND_STOP_REASON;
   }
+  if (trade.exitReason === 'SL' && isBreakEvenStop(trade)) return 'Tự động: chạm SL đã dời về hòa vốn';
   if (trade.exitReason === 'SL' && isTrailedStop(trade)) return 'Tự động: giá quay đầu, chạm SL chạy theo giá';
   return undefined;
 }
