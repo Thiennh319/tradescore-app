@@ -8,7 +8,7 @@ import {
   type PullbackRule,
   type WalletRule,
 } from './config';
-import { canOpen, orderNotional, slotKey } from './engine';
+import { canOpen, orderNotional, signalClose, slotKey } from './engine';
 import { FALLBACK_FILTERS, orderQuantity } from './exchange';
 import { loadRuleSignal } from './signals';
 import { resolveSignal, trendSide } from './strategy';
@@ -193,7 +193,7 @@ export function buildAutoRuleRow(
       note: running ? 'Đang có lệnh AUTO' : 'Chưa lấy được nến mới nhất từ Binance',
     };
   }
-  const close = 'coin' in inputs ? inputs.coin.close : inputs.trend.close;
+  const close = signalClose(inputs);
   if (running) {
     const checks =
       rule.kind === 'PULLBACK' && 'coin' in inputs
@@ -220,7 +220,7 @@ export async function loadAutoRuleSnapshots(
   // BTC trước: tám đồng cùng cần nến BTC, tải sẵn để không gọi trùng.
   await loadRuleSignal(rule, AUTO_TRADE_BTC, candle).catch(() => null);
   return Promise.all(
-    AUTO_TRADE_SYMBOLS.map(async (symbol) => ({
+    rule.symbols.map(async (symbol) => ({
       symbol,
       candle,
       inputs: (await loadRuleSignal(rule, symbol, candle).catch(() => null))?.inputs ?? null,

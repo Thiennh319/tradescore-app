@@ -3,7 +3,7 @@ import { uploadFiles, downloadFile } from './githubSync';
 import { DATA_GENERATION } from '../types/driveSync';
 import { persistSetJson, persistGetJson, persistRemoveItem } from './persistStorage';
 import { getDriveSyncStoreBridge } from './driveSyncStoreBridge';
-import { isAutoTradeState, useAutoTradeStore } from '../store/useAutoTradeStore';
+import { parseAutoTradeState, useAutoTradeStore } from '../store/useAutoTradeStore';
 import {
   loadPersistedSignalBoard,
   savePersistedSignalBoard,
@@ -229,8 +229,9 @@ async function restoreApkFromRemote(
   meta: { lastUpdated?: string; deviceId?: 'APK' | 'WEB' },
 ): Promise<boolean> {
   if (fileName === DRIVE_FILE_NAMES.autoTrade) {
-    if (!isAutoTradeState(remoteData)) return false;
-    await useAutoTradeStore.getState().save(remoteData);
+    const remote = parseAutoTradeState(remoteData);
+    if (!remote) return false;
+    await useAutoTradeStore.getState().save(remote);
     return true;
   }
   const bridge = getDriveSyncStoreBridge();
@@ -784,12 +785,13 @@ async function applyToLocalStore(
       }
 
       case DRIVE_FILE_NAMES.autoTrade: {
-        if (!isWebMirrorPull() || !isAutoTradeState(data)) return 0;
+        const remote = parseAutoTradeState(data);
+        if (!isWebMirrorPull() || !remote) return 0;
         const store = useAutoTradeStore.getState();
         await store.hydrate();
         const local = useAutoTradeStore.getState().state;
-        if (local && local.lastRunAt === data.lastRunAt) return 0;
-        await store.save(data);
+        if (local && local.lastRunAt === remote.lastRunAt) return 0;
+        await store.save(remote);
         return 1;
       }
 

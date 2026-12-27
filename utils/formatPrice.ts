@@ -5,7 +5,7 @@ import type { AppTradeSymbol } from '../constants/scoring';
  * Khác tickSize sàn: LINK/AVAX Futures tickSize 0.10 nhưng UI dùng 3 dp để theo dõi.
  * Không đặt lại bước giá lệnh trên sàn.
  */
-export const PRICE_DECIMALS: Record<AppTradeSymbol, number> = {
+export const PRICE_DECIMALS: Record<AppTradeSymbol, number> & Record<string, number> = {
   BTCUSDT: 2,
   NEARUSDT: 3,
   SOLUSDT: 2,
@@ -16,13 +16,28 @@ export const PRICE_DECIMALS: Record<AppTradeSymbol, number> = {
   /** UI display 3 dp (tickSize sàn vẫn 0.10) */
   LINKUSDT: 3,
   AVAXUSDT: 3,
+  // Các đồng chỉ có ở ví V4.1 bắt đáy
+  '1000PEPEUSDT': 6,
+  AAVEUSDT: 2,
+  ADAUSDT: 4,
+  ATOMUSDT: 3,
+  DOGEUSDT: 5,
+  DOTUSDT: 3,
+  ENAUSDT: 4,
+  FILUSDT: 3,
+  LTCUSDT: 2,
+  SUIUSDT: 4,
+  TAOUSDT: 2,
+  UNIUSDT: 3,
+  WLDUSDT: 4,
+  ZECUSDT: 2,
 };
 
 /** Luôn dùng en-US khi hiển thị số — tránh "6,00" bị parse thành 600 trên máy VN. */
 const NUMBER_LOCALE = 'en-US';
 
 export function priceDecimals(symbol: string): number {
-  return PRICE_DECIMALS[symbol as AppTradeSymbol] ?? 2;
+  return PRICE_DECIMALS[symbol] ?? 2;
 }
 
 export function formatPrice(symbol: string, price: number | null | undefined): string {

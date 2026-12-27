@@ -12,7 +12,7 @@ interface WalletTabsProps {
   onChange: (id: AutoWalletId) => void;
 }
 
-/** Bốn tab ví giả lập, mỗi tab hiện vốn đã chốt. */
+/** Các tab ví giả lập, mỗi tab hiện vốn đã chốt. */
 export function WalletTabs({ value, onChange }: WalletTabsProps) {
   const auto = useAutoTradeStore((s) => s.state);
   return (

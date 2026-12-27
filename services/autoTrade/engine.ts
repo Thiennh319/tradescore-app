@@ -10,6 +10,7 @@ import {
   type AutoRuleId,
   type AutoWalletId,
 } from './config';
+import { bounceLevels } from './crashBounce';
 import {
   computeTradeCosts,
   liquidationCosts,
@@ -23,6 +24,7 @@ import {
 import type {
   AutoTrade,
   AutoTradeExitReason,
+  AutoTradeInputs,
   AutoTradeState,
   AutoTradeStats,
   AutoWallet,
@@ -37,7 +39,7 @@ export function createAutoTradeState(now: number): AutoTradeState {
     version: 2,
     mode: 'SIMULATION',
     startedAt: now,
-    wallets: { 1: createWallet(), 2: createWallet(), 3: createWallet(), 4: createWallet() },
+    wallets: { 1: createWallet(), 2: createWallet(), 3: createWallet(), 4: createWallet(), 5: createWallet() },
     missedHours: 0,
     lastRunAt: null,
     lastError: null,
@@ -115,7 +117,7 @@ export function blockStopped(wallet: AutoWallet, closed: AutoTrade[]): AutoWalle
   return { ...wallet, blocked: { ...wallet.blocked, ...Object.fromEntries(blocks) } };
 }
 
-/** Mỗi quy tắc: một lệnh mỗi đồng, tối đa ba lệnh mỗi chiều. */
+/** Mỗi quy tắc: một lệnh mỗi đồng, tối đa ba lệnh mỗi chiều; quy tắc bắt đáy tối đa năm lệnh. */
 export function canOpen(
   trades: AutoTrade[],
   ruleId: AutoRuleId,
@@ -124,13 +126,50 @@ export function canOpen(
 ): boolean {
   const open = trades.filter((t) => t.status === 'OPEN' && t.ruleId === ruleId);
   if (open.some((t) => t.symbol === symbol)) return false;
+  const rule = AUTO_RULES[ruleId];
+  if (rule.kind === 'CRASH_BOUNCE') return open.length < rule.maxOpen;
   return open.filter((t) => t.direction === direction).length < C.maxSameDirection;
 }
 
-/** Khoảng cách từ giá vào tới SL ban đầu. */
-function stopDistance(rule: AutoRule, inputs: AutoTrade['inputs']): number {
-  if (rule.kind === 'PULLBACK' && 'coin' in inputs) return rule.trailAtr * inputs.coin.atr;
-  if (rule.kind === 'TREND_4H' && 'trend' in inputs) return rule.stopDailyAtr * inputs.trend.dailyAtr;
+/** Cú rơi này xảy ra khi đồng đó còn đang có lệnh: không dùng để mua tiếp. */
+export function isBounceUsed(trades: AutoTrade[], ruleId: AutoRuleId, symbol: string, inputs: AutoTradeInputs): boolean {
+  if (!('bounce' in inputs)) return false;
+  const { triggerCandle } = inputs.bounce;
+  return trades.some(
+    (t) => t.ruleId === ruleId && t.symbol === symbol && (t.exitTime ?? Infinity) >= triggerCandle,
+  );
+}
+
+/** Giá đóng của nến tạo tín hiệu. */
+export function signalClose(inputs: AutoTradeInputs): number {
+  if ('coin' in inputs) return inputs.coin.close;
+  return 'trend' in inputs ? inputs.trend.close : inputs.bounce.close;
+}
+
+/** SL và cách thoát lệnh, tính một lần lúc vào. */
+function exitPlan(
+  rule: AutoRule,
+  inputs: AutoTradeInputs,
+  direction: TradeDirection,
+  price: number,
+  tickSize: number,
+): Pick<AutoTrade, 'stopLoss' | 'takeProfit' | 'trail' | 'maxHoldMs'> {
+  const stopFrom = (distance: number) => roundPrice(price - sign(direction) * distance, tickSize);
+  if (rule.kind === 'PULLBACK' && 'coin' in inputs) {
+    const distance = rule.trailAtr * inputs.coin.atr;
+    return { stopLoss: stopFrom(distance), trail: { distance, bestPrice: price }, maxHoldMs: rule.maxHoldMs };
+  }
+  if (rule.kind === 'TREND_4H' && 'trend' in inputs) {
+    return { stopLoss: stopFrom(rule.stopDailyAtr * inputs.trend.dailyAtr) };
+  }
+  if (rule.kind === 'CRASH_BOUNCE' && 'bounce' in inputs) {
+    const { stopLoss, takeProfit } = bounceLevels(inputs.bounce, price, rule);
+    return {
+      stopLoss: roundPrice(stopLoss, tickSize),
+      takeProfit: roundPrice(takeProfit, tickSize),
+      maxHoldMs: rule.maxHoldMs,
+    };
+  }
   throw new Error(`Số liệu không khớp quy tắc ${rule.id}`);
 }
 
@@ -148,7 +187,6 @@ export function openTrade(input: {
   now: number;
 }): AutoTrade {
   const { rule, inputs } = input;
-  const distance = stopDistance(rule, inputs);
   return {
     id: autoTradeId(input.walletId, rule.id, input.symbol, input.signalCandle),
     walletId: input.walletId,
@@ -160,10 +198,7 @@ export function openTrade(input: {
     signalCandle: input.signalCandle,
     entryTime: input.now,
     entryPrice: input.price,
-    stopLoss: roundPrice(input.price - sign(input.direction) * distance, input.tickSize),
-    ...(rule.kind === 'PULLBACK'
-      ? { trail: { distance, bestPrice: input.price }, maxHoldMs: rule.maxHoldMs }
-      : {}),
+    ...exitPlan(rule, inputs, input.direction, input.price, input.tickSize),
     tickSize: input.tickSize,
     marginUsdt: input.marginUsdt,
     leverage: input.leverage,
@@ -278,10 +313,18 @@ export function applyCandles(trade: AutoTrade, candles: Kline[], marks: Kline[] 
       const fill = long ? Math.min(k.open, next.stopLoss) : Math.max(k.open, next.stopLoss);
       return closeTrade(next, slippedExit(trade.direction, fill), k.closeTime, 'SL');
     }
+    // Một nến chạm cả SL lẫn TP thì tính là chạm SL trước.
+    if (hasReachedTarget(next, long ? k.high : k.low)) return closeAtTarget(next, k.closeTime);
     next = { ...moveToBreakEven(trailStop(next, k), k), checkedUntil: k.closeTime, lastPrice: k.close };
   }
   return next;
 }
+
+const hasReachedTarget = (trade: AutoTrade, price: number): boolean =>
+  trade.takeProfit != null && sign(trade.direction) * (price - trade.takeProfit) >= 0;
+
+const closeAtTarget = (trade: AutoTrade, time: number): AutoTrade =>
+  closeTrade(trade, slippedExit(trade.direction, trade.takeProfit!), time, 'TP');
 
 export const isBeyondStop = (trade: AutoTrade, price: number): boolean =>
   trade.direction === 'LONG' ? price <= trade.stopLoss : price >= trade.stopLoss;
@@ -310,7 +353,7 @@ export interface PriceFills {
   mark?: number;
 }
 
-/** `price` là giá khớp gần nhất, dùng để xét SL. */
+/** `price` là giá khớp gần nhất, dùng để xét SL và TP. */
 export function applyPrice(
   trade: AutoTrade,
   price: number,
@@ -322,6 +365,7 @@ export function applyPrice(
   const liq = liquidationPrice(trade);
   if (long ? mark <= liq : mark >= liq) return closeTrade(trade, liq, now, 'LIQ');
   if (isBeyondStop(trade, price)) return closeTrade(trade, stopFill, now, 'SL');
+  if (hasReachedTarget(trade, price)) return closeAtTarget(trade, now);
   if (now >= deadlineOf(trade)) return closeTrade(trade, fill, now, 'TIME');
   return { ...trade, lastPrice: price };
 }

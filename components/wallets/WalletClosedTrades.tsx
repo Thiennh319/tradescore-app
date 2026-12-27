@@ -28,6 +28,8 @@ const time = (ms: number): string =>
 
 function exitLabel(trade: AutoTrade): string {
   switch (trade.exitReason) {
+    case 'TP':
+      return 'Chạm TP';
     case 'TIME':
       return `Hết ${(trade.maxHoldMs ?? 0) / HOUR_MS} giờ`;
     case 'TREND':

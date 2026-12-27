@@ -2,7 +2,7 @@ import type { TradeDirection } from '../../constants/scoring';
 import type { AutoRuleId, AutoWalletId } from './config';
 
 export type AutoTradeStatus = 'OPEN' | 'WIN' | 'LOSS';
-export type AutoTradeExitReason = 'SL' | 'TIME' | 'TREND' | 'MANUAL' | 'LIQ';
+export type AutoTradeExitReason = 'SL' | 'TP' | 'TIME' | 'TREND' | 'MANUAL' | 'LIQ';
 
 /** Chỉ báo của một đồng tại nến tạo tín hiệu. */
 export interface StrategySnapshot {
@@ -24,9 +24,22 @@ export interface TrendSnapshot {
   dailyAtr: number;
 }
 
+/** Cú rơi mạnh mà quy tắc bắt đáy vừa thấy quay đầu. */
+export interface BounceSnapshot {
+  close: number;
+  /** openTime của nến mà cú giảm so với BTC đạt ngưỡng. */
+  triggerCandle: number;
+  /** Mức giảm so với BTC tại nến đó, số âm. */
+  drop: number;
+  /** Giá cao nhất trước cú giảm và giá thấp nhất tới lúc quay đầu. */
+  top: number;
+  bottom: number;
+}
+
 export type AutoTradeInputs =
   | { coin: StrategySnapshot; btc: StrategySnapshot }
-  | { trend: TrendSnapshot };
+  | { trend: TrendSnapshot }
+  | { bounce: BounceSnapshot };
 
 /** Một kỳ thanh toán funding trong lúc giữ lệnh; amount dương là được nhận. */
 export interface FundingEvent {
@@ -57,6 +70,8 @@ export interface AutoTrade {
   positionEntry?: number;
   /** SL hiện tại; với lệnh có `trail` thì chỉ dời theo hướng có lợi. */
   stopLoss: number;
+  /** Giá chốt lời đặt sẵn; không có là quy tắc không dùng TP. */
+  takeProfit?: number;
   /** Hết thời gian này thì đóng; không có là giữ tới khi đổi xu hướng. */
   maxHoldMs?: number;
   /** SL chạy theo giá: khoảng cách và mức giá tốt nhất từ lúc vào lệnh. */

@@ -5,7 +5,14 @@ import { PANEL, RADIUS, SPACING } from '../../constants/theme';
 import { symbolLabelVi, vi } from '../../constants/vi';
 import { useAutoRuleBoard } from '../../hooks/useAutoRuleBoard';
 import type { AutoRuleRow, AutoRuleStatus } from '../../services/autoTrade/boardView';
-import { HOUR_MS, type AutoRule, type AutoWalletId, type WalletRule } from '../../services/autoTrade/config';
+import {
+  HOUR_MS,
+  type AutoRule,
+  type AutoWalletId,
+  type CrashBounceRule,
+  type WalletRule,
+} from '../../services/autoTrade/config';
+import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 import { formatUsdPrice } from '../../utils/formatPrice';
 
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
@@ -63,9 +70,36 @@ function PairCard({ row, price }: { row: AutoRuleRow; price?: number }) {
 }
 
 function exitText(rule: AutoRule): string {
+  if (rule.kind === 'CRASH_BOUNCE') {
+    return `Thoát lệnh: SL dưới đáy ${rule.stopBelowBottom * 100}% cú giảm, TP bằng ${rule.takeProfitOfFall * 100}% cú giảm, giữ tối đa ${rule.maxHoldMs / HOUR_MS} giờ`;
+  }
   return rule.kind === 'TREND_4H'
     ? `Thoát lệnh: SL cách ${rule.stopDailyAtr} ATR ngày, dời về hòa vốn khi giá đi đúng hướng ${rule.breakEvenAtr} ATR ngày, hoặc khi xu hướng 4 giờ đổi chiều`
     : `Thoát lệnh: SL đi theo giá tốt nhất, cách ${rule.trailAtr} ATR, không đặt TP, giữ tối đa ${rule.maxHoldMs / HOUR_MS} giờ`;
+}
+
+function lastRunText(lastRunAt: number | null): string {
+  return lastRunAt == null
+    ? 'Chưa nhận được dữ liệu tự động trade từ điện thoại'
+    : `Tự động trade trên điện thoại chạy lần cuối: ${clock(lastRunAt)}, ${new Date(lastRunAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`;
+}
+
+/** V4.1 tự dò trong nền: không có bảng coin, lệnh khớp hiện ở danh sách lệnh bên dưới. */
+export function CrashBounceStatus({ rule }: { rule: CrashBounceRule }) {
+  const lastRunAt = useAutoTradeStore((s) => s.state?.lastRunAt ?? null);
+  const lastError = useAutoTradeStore((s) => s.state?.lastError ?? null);
+  const stale = lastRunAt == null || Date.now() - lastRunAt > STALE_RUN_MS;
+  return (
+    <View style={styles.panel}>
+      <Text style={styles.title}>{rule.name}: đang tự dò {rule.symbols.length} đồng</Text>
+      <Text style={styles.meta}>
+        Mua khi một đồng giảm hơn BTC từ {rule.minDrop * 100}% trong 30 phút rồi quay đầu. Lệnh khớp mới hiện ở bên dưới.
+      </Text>
+      <Text style={styles.meta}>{exitText(rule)}</Text>
+      <Text style={[styles.meta, stale && styles.warn]}>{lastRunText(lastRunAt)}</Text>
+      {lastError ? <Text style={[styles.meta, styles.warn]}>Lỗi lần chạy cuối: {lastError}</Text> : null}
+    </View>
+  );
 }
 
 interface AutoRuleBoardProps {
@@ -104,9 +138,7 @@ export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBo
       ) : null}
       <Text style={styles.meta}>{exitText(rule)}</Text>
       <Text style={[styles.meta, stale && styles.warn]}>
-        {lastRunAt == null
-          ? 'Chưa nhận được dữ liệu tự động trade từ điện thoại'
-          : `Tự động trade trên điện thoại chạy lần cuối: ${clock(lastRunAt)}, ${new Date(lastRunAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`}
+        {lastRunText(lastRunAt)}
       </Text>
       {lastError ? <Text style={[styles.meta, styles.warn]}>Lỗi lần chạy cuối: {lastError}</Text> : null}
 

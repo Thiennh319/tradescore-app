@@ -2,10 +2,11 @@
 import { BUILD_DATE_YMD } from './buildDate.generated';
 
 export const BUILD_INFO = {
-  version: '2.0.5',
+  version: '2.0.6',
   /** Set at build via scripts/stamp-build-date.mjs (Asia/Ho_Chi_Minh YYYY-MM-DD). */
   buildDate: BUILD_DATE_YMD,
   changelog: [
+    'V2.0.6: thêm ví 5 (V4.1 bắt đáy) tự dò 21 đồng, có TP/SL, giữ tối đa 4 giờ; bốn ví cũ giữ nguyên quy tắc, lệnh đang chạy và nhật ký',
     'V2.0.5 (app web, 27/12): giá tự cập nhật mỗi phút, ghi rõ lãi/lỗ đã trừ phí hay chưa, bộ lọc Nhật ký đủ 8 đồng',
     'V2.0.5 (bản dựng 26/12): sửa lỗi bộ nhớ lưu trên điện thoại bị đầy, làm kết quả tự động trade gửi về web chậm; nhật ký và lệnh lưu riêng từng năm; quy tắc, ví và nhật ký giữ nguyên',
     'V2.0.5 (bản dựng tối 25/12): quy tắc Xu hướng 4 giờ tự dời SL về hòa vốn khi giá đi đúng hướng 1 ATR ngày; gộp vị thế, thanh lý theo giá mark và khớp SL như Binance; giữ nguyên ví và nhật ký',

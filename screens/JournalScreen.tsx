@@ -13,14 +13,14 @@ import { JournalIntelligenceSummary } from '../components/journal/JournalIntelli
 import { JournalPartialStats } from '../components/journal/JournalPartialStats';
 import { WalletTabs } from '../components/wallets/WalletTabs';
 import type { AiTradeJournalEntry } from '../constants/aiJournal';
-import { COLORS, type AppTradeSymbol } from '../constants/scoring';
+import { COLORS } from '../constants/scoring';
 import { PANEL, SPACING } from '../constants/theme';
 import { vi } from '../constants/vi';
 import { useJournalMarketSync, resolveJournalMarketPrice } from '../hooks/useJournalMarketSync';
 import type { SignalRow } from '../hooks/useSignalBoard';
 import type { SignalRowV41 } from '../services/v41/scanV41';
 import { shareJournalCsv, shareSkippedSetupsCsv } from '../services/exportShare';
-import { AUTO_WALLETS, belongsToWallet, type AutoWalletId } from '../services/autoTrade/config';
+import { AUTO_WALLETS, belongsToWallet, walletSymbols, type AutoWalletId } from '../services/autoTrade/config';
 import { accountHistoryOfWallet } from '../services/autoTrade/journalBridge';
 import { useTradeStore } from '../store/useTradeStore';
 
@@ -48,12 +48,16 @@ export function JournalScreen({
   const lockedPlan = useTradeStore((s) => s.lockedPlan);
   const leverage = useTradeStore((s) => s.settings.leverage) ?? 5;
 
-  const [symbolFilter, setSymbolFilter] = useState<AppTradeSymbol | 'ALL'>('ALL');
+  const [pickedSymbol, setSymbolFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<JournalStatusFilter>('ALL');
   const [detailEntry, setDetailEntry] = useState<AiTradeJournalEntry | null>(null);
   const [closeEntry, setCloseEntry] = useState<AiTradeJournalEntry | null>(null);
   const [fillEntry, setFillEntry] = useState<AiTradeJournalEntry | null>(null);
   const [cancelEntry, setCancelEntry] = useState<AiTradeJournalEntry | null>(null);
+
+  const symbols = useMemo(() => walletSymbols(walletId), [walletId]);
+  // Đổi sang ví không có đồng đang lọc thì hiện lại tất cả.
+  const symbolFilter = symbols.includes(pickedSymbol) ? pickedSymbol : 'ALL';
 
   const allVisible = getVisibleAiJournal().filter((e) => belongsToWallet(e.id, walletId));
 
@@ -138,6 +142,7 @@ export function JournalScreen({
       </View>
 
       <JournalFilterBar
+        symbols={symbols}
         symbol={symbolFilter}
         status={statusFilter}
         onSymbolChange={setSymbolFilter}

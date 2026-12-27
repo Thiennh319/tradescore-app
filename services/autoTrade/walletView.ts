@@ -1,5 +1,5 @@
-import type { AutoTrade, AutoWallet } from './types';
-import { freeCapital, positionLegs, walletCapital } from './engine';
+import type { AutoTrade, AutoTradeState, AutoWallet } from './types';
+import { allTrades, freeCapital, positionLegs, walletCapital } from './engine';
 import { computeTradeCosts, liquidationPrice, quantityOf, roundPrice, slippedExit } from './exchange';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -42,6 +42,18 @@ export function summarizeWallet(
     openCount: open.length,
     openPnl,
   };
+}
+
+/** Bảng quét chỉ có giá 8 đồng chính; đồng khác lấy giá điện thoại vừa kiểm tra lệnh. */
+export function withOpenTradePrices(
+  markBySymbol: Record<string, number>,
+  state: AutoTradeState | null,
+): Record<string, number> {
+  const missing = allTrades(state).filter(
+    (t) => t.status === 'OPEN' && t.lastPrice != null && markBySymbol[t.symbol] == null,
+  );
+  if (missing.length === 0) return markBySymbol;
+  return { ...markBySymbol, ...Object.fromEntries(missing.map((t) => [t.symbol, t.lastPrice!])) };
 }
 
 /** Một vị thế như Binance sẽ hiện: lệnh cùng đồng, cùng chiều gộp làm một. */

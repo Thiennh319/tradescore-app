@@ -13,7 +13,7 @@ import { WalletClosedTrades } from './components/wallets/WalletClosedTrades';
 import { WalletSummaryCard } from './components/wallets/WalletSummaryCard';
 import { WalletTabs } from './components/wallets/WalletTabs';
 import { AUTO_WALLETS, type AutoWalletId } from './services/autoTrade/config';
-import { AutoRuleBoard } from './components/dashboard/AutoRuleBoard';
+import { AutoRuleBoard, CrashBounceStatus } from './components/dashboard/AutoRuleBoard';
 import { V41BoardRC3 } from './components/v41/V41BoardRC3';
 import { ActiveTradesPanel } from './components/journal/ActiveTradesPanel';
 import { MilestoneUpgradeModal } from './components/capital/MilestoneUpgradeModal';
@@ -497,14 +497,18 @@ export default function App() {
                 <WalletTabs value={walletId} onChange={setWalletId} />
                 <WalletSummaryCard walletId={walletId} markBySymbol={markPricesBySymbol} />
                 <View style={styles.ruleBoards}>
-                  {AUTO_WALLETS[walletId].rules.map((walletRule) => (
-                    <AutoRuleBoard
-                      key={`${walletId}${walletRule.rule.id}`}
-                      walletId={walletId}
-                      walletRule={walletRule}
-                      markBySymbol={markPricesBySymbol}
-                    />
-                  ))}
+                  {AUTO_WALLETS[walletId].rules.map((walletRule) =>
+                    walletRule.rule.kind === 'CRASH_BOUNCE' ? (
+                      <CrashBounceStatus key={walletRule.rule.id} rule={walletRule.rule} />
+                    ) : (
+                      <AutoRuleBoard
+                        key={`${walletId}${walletRule.rule.id}`}
+                        walletId={walletId}
+                        walletRule={walletRule}
+                        markBySymbol={markPricesBySymbol}
+                      />
+                    ),
+                  )}
                 </View>
               </ErrorBoundary>
             ) : (

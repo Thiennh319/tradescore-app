@@ -1,6 +1,6 @@
 /**
  * Auto Trade (MÔ PHỎNG) — không gửi lệnh lên sàn.
- * Bốn ví giả lập chạy song song, mỗi ví một cách trade, để so lợi nhuận trước khi trade thật.
+ * Các ví giả lập chạy song song, mỗi ví một cách trade, để so lợi nhuận trước khi trade thật.
  * Đổi bất kỳ số nào ở đây là đổi chiến lược: phải backtest lại trước khi dùng.
  */
 export const AUTO_TRADE_SYMBOLS = [
@@ -14,12 +14,38 @@ export const AUTO_TRADE_SYMBOLS = [
   'XRPUSDT',
 ] as const;
 
+/** Các đồng của ví V4.1 bắt đáy, theo thứ tự chữ cái. BTC chỉ dùng để so sánh. */
+export const CRASH_BOUNCE_SYMBOLS = [
+  '1000PEPEUSDT',
+  'AAVEUSDT',
+  'ADAUSDT',
+  'ATOMUSDT',
+  'AVAXUSDT',
+  'BNBUSDT',
+  'DOGEUSDT',
+  'DOTUSDT',
+  'ENAUSDT',
+  'ETHUSDT',
+  'FILUSDT',
+  'LINKUSDT',
+  'LTCUSDT',
+  'NEARUSDT',
+  'SOLUSDT',
+  'SUIUSDT',
+  'TAOUSDT',
+  'UNIUSDT',
+  'WLDUSDT',
+  'XRPUSDT',
+  'ZECUSDT',
+] as const;
+
 export const AUTO_TRADE_BTC = 'BTCUSDT';
 
+export const MINUTE_MS = 60_000;
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 
-export const AUTO_RULE_IDS = ['A', 'B', 'C'] as const;
+export const AUTO_RULE_IDS = ['A', 'B', 'C', 'D'] as const;
 export type AutoRuleId = (typeof AUTO_RULE_IDS)[number];
 
 interface AutoRuleBase {
@@ -30,6 +56,8 @@ interface AutoRuleBase {
   shortName: string;
   /** Độ dài nến tạo tín hiệu. */
   candleMs: number;
+  /** Các đồng được xét, theo thứ tự vào lệnh. */
+  symbols: readonly string[];
 }
 
 /** Vào khi giá hồi trong xu hướng, nến 1H; SL chạy theo giá tốt nhất. */
@@ -51,7 +79,29 @@ export interface TrendRule extends AutoRuleBase {
   breakEvenCost: number;
 }
 
-export type AutoRule = PullbackRule | TrendRule;
+/** V4.1: mua khi một đồng vừa rơi rất mạnh so với BTC và bắt đầu bật lên, nến 5 phút. */
+export interface CrashBounceRule extends AutoRuleBase {
+  kind: 'CRASH_BOUNCE';
+  /** Đo cú giảm trên bấy nhiêu nến. */
+  windowCandles: number;
+  /** Đồng phải giảm nhiều hơn BTC ít nhất tỷ lệ này. */
+  minDrop: number;
+  /** Cú giảm chỉ là mới khi trước đó bấy nhiêu nến không có biến động mạnh nào. */
+  quietCandles: number;
+  /** Chờ tín hiệu đảo chiều tối đa bấy nhiêu nến sau cú giảm. */
+  waitCandles: number;
+  /** SL nằm dưới đáy một khoảng bằng tỷ lệ này của cú giảm. */
+  stopBelowBottom: number;
+  /** SL cách giá vào ít nhất tỷ lệ này. */
+  minStop: number;
+  /** TP cách giá vào một khoảng bằng tỷ lệ này của cú giảm. */
+  takeProfitOfFall: number;
+  maxHoldMs: number;
+  /** Số lệnh mở cùng lúc. */
+  maxOpen: number;
+}
+
+export type AutoRule = PullbackRule | TrendRule | CrashBounceRule;
 
 export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
   A: {
@@ -61,6 +111,7 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
     name: 'V3 hiện tại',
     shortName: 'V3',
     candleMs: HOUR_MS,
+    symbols: AUTO_TRADE_SYMBOLS,
     trailAtr: 4,
     maxHoldMs: 48 * HOUR_MS,
     minBtcMove: null,
@@ -72,6 +123,7 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
     name: 'Lọc BTC 7 ngày',
     shortName: 'Lọc BTC',
     candleMs: HOUR_MS,
+    symbols: AUTO_TRADE_SYMBOLS,
     trailAtr: 6,
     maxHoldMs: 96 * HOUR_MS,
     minBtcMove: 0.15,
@@ -83,13 +135,32 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
     name: 'Xu hướng 4 giờ',
     shortName: 'Xu hướng 4H',
     candleMs: 4 * HOUR_MS,
+    symbols: AUTO_TRADE_SYMBOLS,
     stopDailyAtr: 3,
     breakEvenAtr: 1,
     breakEvenCost: 0.0014,
   },
+  D: {
+    id: 'D',
+    kind: 'CRASH_BOUNCE',
+    strategyId: 'CRASH_BOUNCE_5M_V41',
+    name: 'V4.1 bắt đáy',
+    shortName: 'V4.1',
+    candleMs: 5 * MINUTE_MS,
+    symbols: CRASH_BOUNCE_SYMBOLS,
+    windowCandles: 6,
+    minDrop: 0.06,
+    quietCandles: 48,
+    waitCandles: 12,
+    stopBelowBottom: 0.1,
+    minStop: 0.002,
+    takeProfitOfFall: 0.3,
+    maxHoldMs: 4 * HOUR_MS,
+    maxOpen: 5,
+  },
 };
 
-export const AUTO_WALLET_IDS = ['1', '2', '3', '4'] as const;
+export const AUTO_WALLET_IDS = ['1', '2', '3', '4', '5'] as const;
 export type AutoWalletId = (typeof AUTO_WALLET_IDS)[number];
 
 /** Một quy tắc chạy trong ví; ký quỹ mỗi lệnh tính theo vốn đã chốt của ví lúc vào. */
@@ -135,6 +206,12 @@ export const AUTO_WALLETS: Record<AutoWalletId, AutoWalletConfig> = {
       { rule: AUTO_RULES.C, marginRatio: 0.05, leverage: 5 },
     ],
   },
+  5: {
+    id: '5',
+    name: 'Ví 5: V4.1 bắt đáy',
+    shortName: 'V4.1 bắt đáy',
+    rules: [{ rule: AUTO_RULES.D, marginRatio: 0.1, leverage: 5 }],
+  },
 };
 
 export const AUTO_WALLET_LIST: readonly AutoWalletConfig[] = AUTO_WALLET_IDS.map((id) => AUTO_WALLETS[id]);
@@ -170,11 +247,16 @@ export const autoTradeId = (
   signalCandle: number,
 ): string => `auto_${walletId}${ruleId}_${symbol}_${signalCandle}`;
 
+/** Các đồng mà ví có thể có lệnh. */
+export const walletSymbols = (walletId: AutoWalletId): string[] => [
+  ...new Set(AUTO_WALLETS[walletId].rules.flatMap(({ rule }) => rule.symbols)),
+];
+
 /** Ví và quy tắc đã tạo lệnh; null nếu không phải lệnh AUTO của bản 2.0.5 trở đi. */
 export function parseAutoTradeId(
   tradeId: string,
 ): { walletId: AutoWalletId; ruleId: AutoRuleId } | null {
-  const m = /^auto_([1-4])([ABC])_/.exec(tradeId);
+  const m = /^auto_([1-5])([A-D])_/.exec(tradeId);
   return m && { walletId: m[1] as AutoWalletId, ruleId: m[2] as AutoRuleId };
 }
 

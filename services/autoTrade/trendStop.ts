@@ -1,9 +1,10 @@
 import type { TradeDirection } from '../../constants/scoring';
 import { useTradeStore } from '../../store/useTradeStore';
-import { fetchKlines, fetchTickerPrice } from '../binanceApi';
-import { AUTO_RULES, AUTO_TRADE_BTC, AUTO_TRADE_CONFIG as C, DAY_MS, HOUR_MS } from './config';
+import { fetchKlines, fetchTickerPrice, type Kline } from '../binanceApi';
+import { AUTO_RULES, AUTO_TRADE_BTC, AUTO_TRADE_CONFIG as C, DAY_MS, HOUR_MS, type CrashBounceRule } from './config';
+import { findBounce } from './crashBounce';
 import { computeSnapshot, computeTrendSnapshot, isAgainstTrend, trendSide } from './strategy';
-import type { AutoTrade, StrategySnapshot, TrendSnapshot } from './types';
+import type { AutoTrade, BounceSnapshot, StrategySnapshot, TrendSnapshot } from './types';
 
 export const TREND_STOP_REASON = 'Tự động: ngược xu hướng thị trường (EMA50/EMA200 khung 1H)';
 
@@ -50,9 +51,42 @@ export async function loadTrendSnapshot(
   return snapshot;
 }
 
+/** Đủ nến để biết cú giảm là mới: 12 nến chờ đảo chiều + 48 nến yên trước đó + 5 nến đo. */
+const BOUNCE_KLINES = 90;
+
+const candleCache = new Map<string, { candle: number; klines: Promise<Kline[] | null> }>();
+
+/** Nến 5 phút kết thúc đúng ở `candle`; null nếu sàn chưa trả nến đó. */
+function loadCandles(symbol: string, candle: number): Promise<Kline[] | null> {
+  const hit = candleCache.get(symbol);
+  if (hit?.candle === candle) return hit.klines;
+  const klines = fetchKlines(symbol, '5m', BOUNCE_KLINES).then((res) =>
+    res.klines[res.klines.length - 1]?.openTime === candle ? res.klines : null,
+  );
+  candleCache.set(symbol, { candle, klines });
+  // Thiếu nến hoặc mất mạng thì lượt sau tải lại.
+  const forget = () => candleCache.delete(symbol);
+  klines.then((loaded) => loaded ?? forget(), forget);
+  return klines;
+}
+
+/** Undefined nếu sàn chưa trả đủ nến; null là chưa có tín hiệu. */
+export async function loadBounce(
+  rule: CrashBounceRule,
+  symbol: string,
+  candle: number,
+): Promise<BounceSnapshot | null | undefined> {
+  const [coin, btc] = await Promise.all([
+    loadCandles(symbol, candle),
+    loadCandles(AUTO_TRADE_BTC, candle),
+  ]);
+  return coin && btc ? findBounce(coin, btc, rule) : undefined;
+}
+
 export function clearSnapshotCache(): void {
   cache.clear();
   trendCache.clear();
+  candleCache.clear();
 }
 
 /** Thiếu dữ liệu thì coi như chưa ngược: không dừng lệnh khi chưa chắc. */
@@ -69,7 +103,10 @@ export async function isOrderAgainstTrend(
 
 /** Xu hướng đã ngược lệnh theo đúng khung của quy tắc tạo ra nó. */
 export async function isTradeAgainstTrend(trade: AutoTrade, now: number): Promise<boolean> {
-  if (AUTO_RULES[trade.ruleId].kind === 'PULLBACK') {
+  const { kind } = AUTO_RULES[trade.ruleId];
+  // Bắt đáy vốn là đi ngược xu hướng: chỉ thoát theo TP, SL và thời gian.
+  if (kind === 'CRASH_BOUNCE') return false;
+  if (kind === 'PULLBACK') {
     return isOrderAgainstTrend(trade.symbol, trade.direction, now);
   }
   const snapshot = await loadTrendSnapshot(trade.symbol, lastClosedCandle(now, FOUR_HOURS));

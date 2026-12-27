@@ -1,4 +1,4 @@
-import type { AccountHistoryPoint, AiTradeJournalEntry } from '../../constants/aiJournal';
+import type { AccountHistoryPoint, AiTradeJournalEntry, TradeExitReason } from '../../constants/aiJournal';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 import { useTradeStore } from '../../store/useTradeStore';
 import {
@@ -10,7 +10,7 @@ import {
 } from '../journalService';
 import { getMarketContext } from '../marketContextCache';
 import { AUTO_RULES, AUTO_WALLET_IDS, AUTO_TRADE_CONFIG as C, HOUR_MS, type AutoWalletId } from './config';
-import { allTrades, blockStopped, createWallet, isBreakEvenStop, isTrailedStop, walletCapital } from './engine';
+import { allTrades, blockStopped, createWallet, isBreakEvenStop, isTrailedStop, signalClose, walletCapital } from './engine';
 import { computeTradeCosts } from './exchange';
 import { TREND_4H_EXIT_REASON, TREND_STOP_REASON } from './trendStop';
 import type { AutoTrade, AutoTradeState, AutoWallet } from './types';
@@ -18,6 +18,7 @@ import type { AutoTrade, AutoTradeState, AutoWallet } from './types';
 /** Lý do riêng của phần tự động; SL chưa dời và STOP tay dùng nhãn sẵn có của nhật ký. */
 function closeReason(trade: AutoTrade): string | undefined {
   if (trade.exitReason === 'TIME') return `Tự động: hết ${(trade.maxHoldMs ?? 0) / HOUR_MS} giờ`;
+  if (trade.exitReason === 'TP') return 'Tự động: chạm TP';
   if (trade.exitReason === 'LIQ') return 'Tự động: bị thanh lý, mất hết ký quỹ của lệnh';
   if (trade.exitReason === 'TREND') {
     return AUTO_RULES[trade.ruleId].kind === 'TREND_4H' ? TREND_4H_EXIT_REASON : TREND_STOP_REASON;
@@ -27,9 +28,18 @@ function closeReason(trade: AutoTrade): string | undefined {
   return undefined;
 }
 
+function journalExitReason({ exitReason }: AutoTrade): TradeExitReason {
+  if (exitReason === 'TP') return 'TP1_HIT';
+  return exitReason === 'SL' || exitReason === 'LIQ' ? 'SL_HIT' : 'MANUAL_CLOSE';
+}
+
 function openReason(trade: AutoTrade): string {
   const long = trade.direction === 'LONG';
   const side = long ? 'tăng' : 'giảm';
+  if ('bounce' in trade.inputs) {
+    const { drop } = trade.inputs.bounce;
+    return `Tự động: giảm hơn BTC ${(-drop * 100).toFixed(1)}% trong 30 phút rồi quay đầu (${trade.strategyId})`;
+  }
   if (!('coin' in trade.inputs)) {
     return `Tự động: EMA50 ${long ? 'trên' : 'dưới'} EMA200 khung 4 giờ, xu hướng ${side} (${trade.strategyId})`;
   }
@@ -42,9 +52,6 @@ function openReason(trade: AutoTrade): string {
   return `Tự động: thuận xu hướng ${side} cùng BTC, RSI ${coin.rsi.toFixed(0)} ${long ? '<' : '>'} ${long ? C.rsiPullback : 100 - C.rsiPullback}${move} (${trade.strategyId})`;
 }
 
-const signalClose = ({ inputs }: AutoTrade): number =>
-  'coin' in inputs ? inputs.coin.close : inputs.trend.close;
-
 export function toJournalEntry(trade: AutoTrade, accountSize: number): AiTradeJournalEntry {
   const reason = openReason(trade);
   return newAiJournalEntry({
@@ -54,7 +61,7 @@ export function toJournalEntry(trade: AutoTrade, accountSize: number): AiTradeJo
     accountSizeAtEntry: accountSize,
     market: buildMarketSnapshot({
       entryPrice: trade.entryPrice,
-      priceAtAnalysis: signalClose(trade),
+      priceAtAnalysis: signalClose(trade.inputs),
       now: new Date(trade.entryTime),
       ...getMarketContext(trade.symbol),
     }),
@@ -71,6 +78,7 @@ export function toJournalEntry(trade: AutoTrade, accountSize: number): AiTradeJo
         tradePlan: null,
         entryPrice: trade.entryPrice,
         stopLoss: trade.stopLoss,
+        takeProfit1: trade.takeProfit,
         sizeActual: trade.marginUsdt,
       }),
       openReason: reason,
@@ -136,7 +144,7 @@ export async function syncTradesToJournal(state: AutoTradeState): Promise<void> 
       await store.closeTradeEntry(trade.id, {
         exitPrice: trade.exitPrice ?? trade.entryPrice,
         exitTimestamp: trade.exitTime,
-        exitReason: trade.exitReason === 'SL' || trade.exitReason === 'LIQ' ? 'SL_HIT' : 'MANUAL_CLOSE',
+        exitReason: journalExitReason(trade),
         closeReason: closeReason(trade),
       });
     }

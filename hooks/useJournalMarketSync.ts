@@ -19,11 +19,15 @@ import {
   resolveJournalUlReviewRecommendation,
 } from '../utils/journalRecommendationDisplay';
 import { autoRuleOfTrade } from '../services/autoTrade/config';
+import { withOpenTradePrices } from '../services/autoTrade/walletView';
+import { useAutoTradeStore } from '../store/useAutoTradeStore';
 import { getEsmSnapshotForSymbol } from '../store/esmBridgeTypes';
 import { useTradeStore } from '../store/useTradeStore';
 
 function autoExitLabel(tradeId: string): string {
-  return autoRuleOfTrade(tradeId)?.kind === 'TREND_4H'
+  const kind = autoRuleOfTrade(tradeId)?.kind;
+  if (kind === 'CRASH_BOUNCE') return 'Tự động, TP và SL cố định, giữ tối đa 4 giờ';
+  return kind === 'TREND_4H'
     ? 'Tự động, SL dời về hòa vốn khi lãi đủ xa, thoát khi xu hướng 4H đổi'
     : 'Tự động, SL chạy theo giá';
 }
@@ -113,7 +117,9 @@ export function useJournalMarketSync(input: {
     leverage = 5,
   } = input;
 
-  const markBySymbol = useJournalMarkPrices(signalRows, v41Rows);
+  const scanMarks = useJournalMarkPrices(signalRows, v41Rows);
+  const auto = useAutoTradeStore((s) => s.state);
+  const markBySymbol = useMemo(() => withOpenTradePrices(scanMarks, auto), [scanMarks, auto]);
 
   const esmBridge = useTradeStore((s) => s.esmBridge);
 

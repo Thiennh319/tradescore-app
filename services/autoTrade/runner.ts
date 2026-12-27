@@ -22,7 +22,10 @@ import {
   AUTO_TRADE_BTC,
   AUTO_TRADE_CONFIG as C,
   AUTO_TRADE_SYMBOLS,
+  AUTO_RULES,
+  CRASH_BOUNCE_SYMBOLS,
   HOUR_MS,
+  MINUTE_MS,
   type AutoWalletId,
   type WalletRule,
 } from './config';
@@ -35,6 +38,7 @@ import {
   closeForTrend,
   createAutoTradeState,
   isBeyondStop,
+  isBounceUsed,
   openTrade,
   orderNotional,
   restingStopFill,
@@ -70,13 +74,15 @@ async function updateFunding(trade: AutoTrade, now: number): Promise<AutoTrade> 
   return { ...trade, funding: events, fundingCheckedUntil: complete ? now : trade.fundingCheckedUntil };
 }
 
+const ALL_SYMBOLS = [...new Set<string>([...AUTO_TRADE_SYMBOLS, ...CRASH_BOUNCE_SYMBOLS])];
+
 let filtersCache: { at: number; filters: Record<string, ExchangeFilters> } | null = null;
 
 /** Quy định cỡ lệnh hiện hành của sàn; mất mạng thì dùng bản dự phòng. */
 async function loadFilters(symbol: string, now: number): Promise<ExchangeFilters | undefined> {
   if (!filtersCache || now - filtersCache.at > FILTERS_TTL_MS) {
     try {
-      filtersCache = { at: now, filters: await fetchExchangeFilters(AUTO_TRADE_SYMBOLS) };
+      filtersCache = { at: now, filters: await fetchExchangeFilters(ALL_SYMBOLS) };
     } catch (e) {
       console.warn('[autoTrade] exchangeInfo', e);
     }
@@ -84,7 +90,7 @@ async function loadFilters(symbol: string, now: number): Promise<ExchangeFilters
   return filtersCache?.filters[symbol] ?? FALLBACK_FILTERS[symbol];
 }
 
-/** Giá dùng chung cho cả bốn ví trong một lượt, để không gọi sàn lặp lại cho cùng một đồng. */
+/** Giá dùng chung cho mọi ví trong một lượt, để không gọi sàn lặp lại cho cùng một đồng. */
 interface StepPrices {
   ticker: (symbol: string) => ReturnType<typeof fetchTickerPrice>;
   book: (symbol: string) => ReturnType<typeof fetchBookTicker>;
@@ -123,7 +129,7 @@ async function loadMarkPrice(symbol: string): Promise<number | undefined> {
   }
 }
 
-async function loadMarkCandles(symbol: string, timeframe: Timeframe, limit: number): Promise<Kline[]> {
+async function loadMarkCandles(symbol: string, timeframe: Timeframe | '1m', limit: number): Promise<Kline[]> {
   try {
     const res = await fetchMarkPriceKlines(symbol, timeframe, limit);
     return res.fromCache ? [] : res.klines;
@@ -145,17 +151,36 @@ async function stopFill(trade: AutoTrade, now: number, fill: number): Promise<nu
   return fill;
 }
 
+/** Nến đã đóng từ lần kiểm tra trước; NONE là chưa có nến mới, STALE là chỉ có bản lưu cũ. */
+async function loadMissedCandles(
+  trade: AutoTrade,
+  now: number,
+): Promise<{ candles: Kline[]; marks: Kline[] } | 'STALE' | 'NONE'> {
+  const gap = now - trade.checkedUntil;
+  // Bắt đáy chạy lúc giá giật mạnh, nên dò từng phút để biết chạm SL hay TP trước.
+  const minutes = Math.ceil(gap / MINUTE_MS) + 1;
+  if (AUTO_RULES[trade.ruleId].kind === 'CRASH_BOUNCE' && minutes <= MAX_CANDLES) {
+    if (gap < MINUTE_MS) return 'NONE';
+    const res = await fetchMinuteKlines(trade.symbol, minutes);
+    if (res.fromCache) return 'STALE';
+    return { candles: res.klines, marks: await loadMarkCandles(trade.symbol, '1m', minutes) };
+  }
+  if (gap < FIVE_MIN) return 'NONE';
+  const { timeframe, limit } = catchUpRequest(gap);
+  const res = await fetchKlines(trade.symbol, timeframe, limit);
+  if (res.fromCache) return 'STALE';
+  return { candles: res.klines, marks: await loadMarkCandles(trade.symbol, timeframe, limit) };
+}
+
 async function updateOpenTrade(open: AutoTrade, now: number, prices: StepPrices): Promise<AutoTrade> {
   // Funding trước: lệnh có thể đóng ngay bên dưới và cần đủ các kỳ đã qua.
   const trade = await updateFunding(open, now);
   let next = trade;
-  const gap = now - trade.checkedUntil;
-  if (gap >= FIVE_MIN) {
-    const { timeframe, limit } = catchUpRequest(gap);
-    const res = await fetchKlines(trade.symbol, timeframe, limit);
-    // Dữ liệu cache không chứng minh được khoảng thời gian vừa qua → chờ lượt sau.
-    if (res.fromCache) return trade;
-    next = applyCandles(trade, res.klines, await loadMarkCandles(trade.symbol, timeframe, limit));
+  const missed = await loadMissedCandles(trade, now);
+  // Dữ liệu cache không chứng minh được khoảng thời gian vừa qua → chờ lượt sau.
+  if (missed === 'STALE') return trade;
+  if (missed !== 'NONE') {
+    next = applyCandles(trade, missed.candles, missed.marks);
     if (next.status !== 'OPEN') return next;
   }
   const ticker = await prices.ticker(trade.symbol);
@@ -175,12 +200,15 @@ async function notifyTrade(trade: AutoTrade): Promise<void> {
   const opened = trade.status === 'OPEN';
   const tag = `[Mô phỏng · ${AUTO_WALLETS[trade.walletId].shortName}]`;
   const stopNote = trade.trail ? 'SL chạy theo giá, bắt đầu ở' : 'SL ở';
+  const targetNote = trade.takeProfit
+    ? ` · TP ở ${trade.takeProfit.toPrecision(6)} · giữ tối đa ${(trade.maxHoldMs ?? 0) / HOUR_MS} giờ`
+    : '';
   await presentLocalNotification({
     title: opened
       ? `${tag} Đã vào ${trade.direction} ${coin}`
       : `${tag} Đã đóng ${coin}: ${trade.status === 'WIN' ? 'thắng' : 'thua'}`,
     body: opened
-      ? `Giá vào ${trade.entryPrice} · ${stopNote} ${trade.stopLoss.toPrecision(6)}`
+      ? `Giá vào ${trade.entryPrice} · ${stopNote} ${trade.stopLoss.toPrecision(6)}${targetNote}`
       : `Lãi/lỗ sau phí và funding: ${(trade.pnlUsdt ?? 0).toFixed(2)} USDT`,
     channelId: PRICE_ALERT_CHANNEL_ID,
     data: { type: 'auto-trade', id: trade.id },
@@ -234,7 +262,8 @@ async function placeTrade(
   if (book.fromCache) throw new Error('chưa lấy được giá mua/bán hiện tại');
   const price = signal.direction === 'LONG' ? book.askPrice : book.bidPrice;
   const filters = await loadFilters(symbol, now);
-  if (!filters || !(price > 0)) return null;
+  if (!filters) throw new Error('chưa lấy được quy định cỡ lệnh của sàn');
+  if (!(price > 0)) return null;
   const quantity = orderQuantity(orderNotional(wallet, marginRatio, leverage), price, filters);
   if (quantity == null) return null;
   return openTrade({
@@ -267,9 +296,15 @@ async function enterNewTrades(
   let wallet = start;
   if (now - (candle + rule.candleMs) > C.entryWindowMs) return { wallet, changed };
 
-  for (const symbol of AUTO_TRADE_SYMBOLS) {
+  const isDue = (symbol: string) => (start.processed[slotKey(rule.id, symbol)] ?? 0) < candle;
+  const due = rule.symbols.filter(isDue);
+  // Nhiều đồng, nến ngắn: tải song song để đồng cuối danh sách không vào lệnh trễ.
+  if (rule.kind === 'CRASH_BOUNCE') {
+    await Promise.allSettled(due.map((symbol) => loadRuleSignal(rule, symbol, candle)));
+  }
+
+  for (const symbol of due) {
     const slot = slotKey(rule.id, symbol);
-    if ((wallet.processed[slot] ?? 0) >= candle) continue;
     try {
       const signal = await loadRuleSignal(rule, symbol, candle);
       if (!signal) continue;
@@ -277,7 +312,10 @@ async function enterNewTrades(
       const blocked = { ...wallet.blocked };
       if (direction && blocked[slot] !== direction) delete blocked[slot];
       const trade =
-        direction && !blocked[slot] && canOpen(wallet.trades, rule.id, symbol, direction)
+        direction &&
+        !blocked[slot] &&
+        !isBounceUsed(wallet.trades, rule.id, symbol, inputs) &&
+        canOpen(wallet.trades, rule.id, symbol, direction)
           ? await placeTrade(walletId, walletRule, wallet, symbol, candle, { direction, inputs }, now, prices)
           : null;
       if (trade) changed.push(trade);
@@ -301,7 +339,7 @@ function newlyMissedHours(before: AutoWallet, after: AutoWallet): number {
   return Math.max(0, Math.round((to - from) / HOUR_MS) - 1);
 }
 
-/** Một nhịp thuần logic cho cả bốn ví: chốt lệnh đang mở trước, rồi mới xét tín hiệu mới. */
+/** Một nhịp thuần logic cho mọi ví: chốt lệnh đang mở trước, rồi mới xét tín hiệu mới. */
 export async function stepAutoTrade(
   prev: AutoTradeState,
   now: number,

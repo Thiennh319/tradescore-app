@@ -1,5 +1,5 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { COLORS, TRADE_SYMBOLS, type AppTradeSymbol } from '../../constants/scoring';
+import { COLORS } from '../../constants/scoring';
 import { RADIUS, SPACING } from '../../constants/theme';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 
@@ -7,7 +7,6 @@ const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {}
 
 export type JournalStatusFilter = 'ALL' | 'OPEN' | 'PENDING' | 'WIN' | 'LOSS' | 'CLOSED';
 
-const SYMBOLS: Array<AppTradeSymbol | 'ALL'> = ['ALL', ...TRADE_SYMBOLS];
 const STATUS_OPTIONS: Array<{ id: JournalStatusFilter; label: string }> = [
   { id: 'ALL', label: 'Tất cả' },
   { id: 'OPEN', label: 'Đang mở' },
@@ -18,14 +17,18 @@ const STATUS_OPTIONS: Array<{ id: JournalStatusFilter; label: string }> = [
 ];
 
 interface JournalFilterBarProps {
-  symbol: AppTradeSymbol | 'ALL';
+  /** Các đồng có thể có lệnh trong ví đang xem. */
+  symbols: readonly string[];
+  /** Tên cặp hoặc 'ALL'. */
+  symbol: string;
   status: JournalStatusFilter;
-  onSymbolChange: (s: AppTradeSymbol | 'ALL') => void;
+  onSymbolChange: (s: string) => void;
   onStatusChange: (s: JournalStatusFilter) => void;
   onExportCsv?: () => void;
 }
 
 export function JournalFilterBar({
+  symbols,
   symbol,
   status,
   onSymbolChange,
@@ -37,7 +40,7 @@ export function JournalFilterBar({
   return (
     <View style={styles.wrap}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {SYMBOLS.map((sym) => (
+        {['ALL', ...symbols].map((sym) => (
           <Pressable
             key={sym}
             onPress={() => onSymbolChange(sym)}

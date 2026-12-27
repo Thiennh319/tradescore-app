@@ -864,16 +864,16 @@ export async function fetchMarkPrice(symbol: TradeSymbol): Promise<TickerPriceRe
 /** Nến của giá mark, cùng khung và giờ mở với nến giá khớp. */
 export async function fetchMarkPriceKlines(
   symbol: TradeSymbol,
-  timeframe: Timeframe,
+  timeframe: Timeframe | '1m',
   limit: number,
-): Promise<KlinesResult> {
+): Promise<Omit<KlinesResult, 'timeframe'>> {
   const { payload, fromCache, cachedAt } = await binanceGet(
     '/fapi/v1/markPriceKlines',
     { symbol, interval: timeframe, limit },
     `markKlines:${symbol}:${timeframe}`,
     parseKlines,
   );
-  return { symbol, timeframe, klines: dropUnclosedCandle(payload), fromCache, cachedAt };
+  return { symbol, klines: dropUnclosedCandle(payload), fromCache, cachedAt };
 }
 
 /** 24h price change percent — used for BTC condition layer on alt pairs */

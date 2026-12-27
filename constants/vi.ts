@@ -19,7 +19,7 @@ const BUILD_LABEL = `${BUILD_TIME_HM} ${BUILD_DATE_YMD.split('-').reverse().join
 export const vi = {
   app: {
     footer: () =>
-      `TradeCoin v2.0.5 · bản dựng ${BUILD_LABEL} · Tự động trade theo xu hướng (mô phỏng)`,
+      `TradeCoin v2.0.6 · bản dựng ${BUILD_LABEL} · Tự động trade theo xu hướng (mô phỏng)`,
     errorTitle: 'Đã xảy ra lỗi',
     loadingPersistTitle: 'Đang tải dữ liệu đã lưu…',
     loadingPersistHint:
@@ -148,19 +148,20 @@ export const vi = {
   },
   journal: {
     title: 'Trade Journal',
-    versionLabel: `TradeCoin v2.0.5 · bản dựng ${BUILD_LABEL}`,
+    versionLabel: `TradeCoin v2.0.6 · bản dựng ${BUILD_LABEL}`,
     subtitle: (wallet: string, count: number) => `${wallet} · ${count} lệnh`,
     empty:
       'Ví này chưa có lệnh. Lệnh sẽ tự hiện ở đây khi điện thoại vào lệnh.',
-    releaseTitle: 'v2.0.5',
+    releaseTitle: 'v2.0.6',
     releaseNotes: [
+      'Thêm ví 5 (V4.1 bắt đáy): tự dò 21 đồng, mua khi một đồng rơi rất mạnh rồi quay đầu, có TP và SL, giữ tối đa 4 giờ',
+      'Bốn ví cũ giữ nguyên quy tắc, lệnh đang chạy và nhật ký',
       'Sửa lỗi bộ nhớ lưu trên điện thoại bị đầy, làm kết quả gửi về web chậm từng lúc',
       'Nhật ký và lệnh của các ví được lưu riêng từng năm, dùng nhiều năm không bị đầy',
       'Quy tắc Xu hướng 4 giờ (ví 3 và ví 4) tự dời SL về hòa vốn khi giá đã đi đúng hướng đủ xa',
       'Giống Binance hơn: lệnh cùng đồng, cùng chiều gộp một vị thế; thanh lý theo giá mark; SL khớp ngay lúc giá chạm',
-      'Bốn ví giả lập chạy song song, mỗi ví bắt đầu với 100 USDT, đòn bẩy 5x',
+      'Các ví giả lập chạy song song, mỗi ví bắt đầu với 100 USDT, đòn bẩy 5x',
       'Mỗi ví có danh sách lệnh và nhật ký riêng',
-      'Lịch sử của các bản trước đã được xóa để bắt đầu lại',
     ],
     colSource: 'Source',
     colCoin: 'Coin',
@@ -539,7 +540,7 @@ export const vi = {
   },
   settings: {
     title: 'Cài đặt',
-    subtitle: 'Bốn ví giả lập, mỗi ví bắt đầu với 100 USDT và chạy một cách trade riêng',
+    subtitle: 'Năm ví giả lập, mỗi ví bắt đầu với 100 USDT và chạy một cách trade riêng',
   },
   capital: {
     sectionTitle: 'QUẢN LÝ VỐN',
