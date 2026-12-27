@@ -36,6 +36,7 @@ import { usePendingOrderFill } from './hooks/usePendingOrderFill';
 import { useMarketAnalysis } from './hooks/useMarketAnalysis';
 import { useSignalBoard } from './hooks/useSignalBoard';
 import { useUnifiedAppScan } from './hooks/useUnifiedAppScan';
+import { useWebLivePrices } from './hooks/useWebLivePrices';
 import { useV41TradeSessionAdviser } from './hooks/useV41TradeSessionAdviser';
 import { WhaleRadarToast } from './components/WhaleRadarToast';
 import { useWhaleRadar } from './hooks/useWhaleRadar';
@@ -170,6 +171,7 @@ export default function App() {
     signalBoard.scan,
     ['NEARUSDT', 'SOLUSDT', 'BNBUSDT', 'BTCUSDT'],
   );
+  const signalRows = useWebLivePrices(signalBoard.rows, signalBoard.lastScannedAt);
   useV41TradeSessionAdviser(v41Rows, v41Loading);
   const whaleRadar = useWhaleRadar();
   useWebVisibilityRescan(() => void runUnifiedScan(true), signalBoard.lastScannedAt);
@@ -230,13 +232,13 @@ export default function App() {
 
   const markPricesBySymbol = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const row of signalBoard.rows) {
+    for (const row of signalRows) {
       if (row.price != null && Number.isFinite(row.price)) {
         map[row.symbol] = row.price;
       }
     }
     return map;
-  }, [signalBoard.rows]);
+  }, [signalRows]);
 
   useEffect(() => {
     if (Object.keys(markPricesBySymbol).length === 0) return;
@@ -426,7 +428,7 @@ export default function App() {
         >
           {IS_DESKTOP_ANALYSIS_UI && activeTab === 'journal' ? (
             <View style={styles.section}>
-              <JournalScreen walletId={walletId} onWalletChange={setWalletId} signalRows={signalBoard.rows} v41Rows={v41Rows} />
+              <JournalScreen walletId={walletId} onWalletChange={setWalletId} signalRows={signalRows} v41Rows={v41Rows} />
             </View>
           ) : IS_DESKTOP_ANALYSIS_UI && activeTab === 'insights' ? (
             <View style={styles.section}>
@@ -517,7 +519,7 @@ export default function App() {
           </View>
 
           <View style={styles.section}>
-            <ActiveTradesPanel walletId={walletId} signalRows={signalBoard.rows} v41Rows={v41Rows} />
+            <ActiveTradesPanel walletId={walletId} signalRows={signalRows} v41Rows={v41Rows} />
           </View>
 
           <View style={styles.section}>

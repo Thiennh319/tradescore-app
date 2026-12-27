@@ -1,5 +1,5 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { COLORS, type AppTradeSymbol } from '../../constants/scoring';
+import { COLORS, TRADE_SYMBOLS, type AppTradeSymbol } from '../../constants/scoring';
 import { RADIUS, SPACING } from '../../constants/theme';
 import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
 
@@ -7,14 +7,7 @@ const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {}
 
 export type JournalStatusFilter = 'ALL' | 'OPEN' | 'PENDING' | 'WIN' | 'LOSS' | 'CLOSED';
 
-const SYMBOLS: Array<AppTradeSymbol | 'ALL'> = [
-  'ALL',
-  'NEARUSDT',
-  'SOLUSDT',
-  'BNBUSDT',
-  'BTCUSDT',
-  'XRPUSDT',
-];
+const SYMBOLS: Array<AppTradeSymbol | 'ALL'> = ['ALL', ...TRADE_SYMBOLS];
 const STATUS_OPTIONS: Array<{ id: JournalStatusFilter; label: string }> = [
   { id: 'ALL', label: 'Tất cả' },
   { id: 'OPEN', label: 'Đang mở' },

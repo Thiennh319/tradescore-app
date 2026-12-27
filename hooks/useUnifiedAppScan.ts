@@ -14,6 +14,8 @@ import {
 
 type ScanV3V4Fn = (force?: boolean) => void | Promise<void>;
 
+const TIMER_SLACK_MS = 5_000;
+
 const DEFAULT_SYMBOLS: string[] = [...DEFAULT_SCAN_SYMBOLS_V41];
 
 /**
@@ -30,6 +32,7 @@ export function useUnifiedAppScan(
   const symbolsRef = useRef(symbols);
   symbolsRef.current = symbols;
 
+  /** Lúc bắt đầu lượt quét gần nhất. */
   const lastUnifiedRef = useRef(0);
   const runningRef = useRef(false);
 
@@ -42,12 +45,14 @@ export function useUnifiedAppScan(
     if (runningRef.current) return;
     if (isBinanceTrafficBlocked()) return;
 
-    const last = lastUnifiedRef.current;
-    if (!force && last > 0 && Date.now() - last < SCAN_INTERVAL_MS) {
+    const startedAt = Date.now();
+    // Trừ hao vì bộ đếm giờ có thể gọi sớm vài ms, nếu không sẽ bỏ cách một lượt.
+    if (!force && startedAt - lastUnifiedRef.current < SCAN_INTERVAL_MS - TIMER_SLACK_MS) {
       return;
     }
 
     runningRef.current = true;
+    lastUnifiedRef.current = startedAt;
     setV41Loading(true);
     try {
       await Promise.resolve(scanV3V4Ref.current(force));
@@ -57,9 +62,7 @@ export function useUnifiedAppScan(
         setV41Cards(buildRc3ViewModelsFromScan(v41Result));
       }
       notifyScanMarkPricesUpdated();
-      const scannedAt = Date.now();
-      setV41LastScannedAt(scannedAt);
-      lastUnifiedRef.current = scannedAt;
+      setV41LastScannedAt(Date.now());
     } finally {
       runningRef.current = false;
       setV41Loading(false);

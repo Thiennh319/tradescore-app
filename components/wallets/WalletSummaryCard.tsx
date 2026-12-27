@@ -59,7 +59,7 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
           color={pnlColor(s.pnl7d)}
         />
         <Stat
-          label={`${s.openCount} lệnh đang mở, nếu đóng ngay`}
+          label={`${s.openCount} lệnh đang mở, nếu đóng ngay (đã trừ phí)`}
           value={formatSignedUsdt(s.openPnl)}
           color={pnlColor(s.openPnl)}
         />

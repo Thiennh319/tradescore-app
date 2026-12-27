@@ -329,6 +329,9 @@ function JournalTradeRow({
             <Text style={[styles.pnlCell, { color: pnlColor }]} numberOfLines={1}>
               {pnl != null ? formatSignedUsdt(pnl) : '—'}
             </Text>
+            {isOpen && pnl != null ? (
+              <Text style={styles.pnlNote}>{vi.journal.pnlBeforeFees}</Text>
+            ) : null}
             {!isOpen && !isPending && entry.outcome.pnlPct != null ? (
               <Text style={[styles.pnlPctCell, { color: pnlColor }]}>
                 {formatSignedPercent(entry.outcome.pnlPct)}
@@ -649,6 +652,7 @@ const styles = StyleSheet.create({
     lineHeight: 11,
     fontVariant: ['tabular-nums'],
   },
+  pnlNote: { fontSize: 10, color: COLORS.textMuted },
   pnlTotalLine: {
     fontSize: 9,
     fontWeight: '800',

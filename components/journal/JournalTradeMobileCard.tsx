@@ -186,6 +186,7 @@ export function JournalTradeMobileCard({
               {!isOpen && !isPending && entry.outcome.pnlPct != null
                 ? ` (${formatSignedPercent(entry.outcome.pnlPct)})`
                 : ''}
+              {isOpen && pnl != null ? ` (${vi.journal.pnlBeforeFees})` : ''}
             </Text>
           )}
         </View>

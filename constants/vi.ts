@@ -181,6 +181,7 @@ export const vi = {
     pageLabel: (page: number, total: number) => `Trang ${page} / ${total}`,
     pnlRealizedLine: (pnl: string, pct: number) => `Realized: ${pnl} (${pct}%)`,
     pnlUnrealizedLine: (pnl: string, pct: number) => `Unrealized: ${pnl} (${pct}%)`,
+    pnlBeforeFees: 'chưa trừ phí',
     pnlTotalLine: (pnl: string) => `Tổng: ${pnl}`,
     partialStatsCount: (count: number) => `Đã chốt một phần: ${count} lệnh`,
     partialStatsRealized: (pnl: string) => `Tổng realized từ chốt một phần: ${pnl}`,
