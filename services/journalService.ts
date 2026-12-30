@@ -1212,6 +1212,14 @@ export function getVisibleJournalEntries(entries: AiTradeJournalEntry[]): AiTrad
   return entries.filter((e) => !e.archived);
 }
 
+/** Số lệnh đang chạy, chờ khớp và đã xong trong nhật ký. */
+export function countJournalOrders(entries: AiTradeJournalEntry[]) {
+  const visible = getVisibleJournalEntries(entries);
+  const open = visible.filter((e) => e.outcome.status === 'OPEN').length;
+  const pending = visible.filter((e) => e.outcome.status === 'PENDING').length;
+  return { open, pending, closed: visible.length - open - pending };
+}
+
 export function archiveJournalIfNeeded(
   entries: AiTradeJournalEntry[],
   now = Date.now(),

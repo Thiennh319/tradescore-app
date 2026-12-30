@@ -23,6 +23,7 @@ import {
 } from '../../utils/journalRecommendationDisplay';
 import { EsmRecommendationCell } from './EsmRecommendationCell';
 import { MemoJournalTradeMobileCard } from './JournalTradeMobileCard';
+import { formatJournalTime, journalCloseTime } from '../../utils/journalTime';
 import { useAutoStopLoss } from '../../store/useAutoTradeStore';
 import { useTradeStore } from '../../store/useTradeStore';
 import { getEsmSnapshotForSymbol, type EsmBridgeState } from '../../store/esmBridgeTypes';
@@ -102,15 +103,6 @@ function statusColorForBase(status: AiTradeJournalEntry['outcome']['status'] | s
 function statusColor(status: string): string {
   if (status.includes('PARTIAL')) return '#F97316';
   return statusColorForBase(status);
-}
-
-function formatJournalTime(ts: number): string {
-  return new Date(ts).toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function JournalSourceCell({ entry, width }: { entry: AiTradeJournalEntry; width: number }) {
@@ -215,6 +207,7 @@ function JournalTradeRow({
   const openReason = resolveJournalOpenReasonDisplay(entry);
   const closeReason = resolveJournalCloseReasonDisplay(entry);
   const stalePending = isPending && isStalePendingOrder(entry);
+  const closedAt = journalCloseTime(entry);
 
   const showPartialPnl = isOpen && (pnlBreakdown?.hasPartial ?? hasPartial);
 
@@ -282,9 +275,10 @@ function JournalTradeRow({
       </View>
       <Text
         style={[styles.cell, styles.statusCell, { width: COL.status, color: statusColor(displayStatus) }]}
-        numberOfLines={1}
+        numberOfLines={2}
       >
         {displayStatus}
+        {closedAt ? <Text style={styles.closedAt}>{`\n${vi.journal.closedAt(closedAt)}`}</Text> : null}
       </Text>
       <EsmRecommendationCell
         recommendationLabel={recommendation}
@@ -635,6 +629,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 9,
     letterSpacing: 0.2,
+  },
+  closedAt: {
+    fontWeight: '400',
+    color: COLORS.textMuted,
   },
   reasonCell: {
     fontSize: 9,

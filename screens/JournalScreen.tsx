@@ -152,7 +152,9 @@ export function JournalScreen({
 
       {entries.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>{vi.journal.empty}</Text>
+          <Text style={styles.emptyText}>
+            {allVisible.length > 0 ? vi.journal.emptyFiltered(allVisible.length) : vi.journal.empty}
+          </Text>
         </View>
       ) : (
         <JournalTradeTable

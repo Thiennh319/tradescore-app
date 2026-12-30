@@ -11,6 +11,7 @@ import {
   type RecommendationLogEntry,
 } from '../../services/recommendationLogService';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { formatJournalTime, journalCloseTime } from '../../utils/journalTime';
 import { formatSignedUsdt } from '../../utils/positionPnl';
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
 
@@ -45,7 +46,15 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
   if (!entry) return null;
   const sym = entry.symbol as import('../../constants/scoring').AppTradeSymbol;
   const quality = calculateEntryQuality(entry);
-  const layers = Object.entries(entry.scoring.layerScores) as Array<[string, number]>;
+  const isAuto = entry.strategySource === 'AUTO';
+  // Lệnh AUTO không chấm điểm 10 lớp; các số trong đó chỉ là giá trị điền sẵn.
+  const layers = isAuto
+    ? []
+    : (Object.entries(entry.scoring.layerScores) as Array<[string, number]>);
+  const { cvdValue, cvdTrend, btcChangePct, fundingRate, topLSRatio } = entry.market;
+  const hasMarketContext =
+    !isAuto || cvdValue !== 0 || btcChangePct !== 0 || fundingRate !== 0 || topLSRatio !== 1;
+  const closedAt = journalCloseTime(entry);
   const openReasonLabel = resolveJournalOpenReasonDisplay(entry);
   const closeReasonLabel = resolveJournalCloseReasonDisplay(entry);
 
@@ -63,13 +72,18 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
           <Row label="Entry thực tế" value={formatUsdPrice(sym, entry.market.entryPrice)} />
           <Row label="Giá phân tích" value={formatUsdPrice(sym, entry.market.priceAtAnalysis)} />
           <Row label="Slippage" value={`${entry.market.slippage}%`} />
-          <Row label="CVD" value={`${entry.market.cvdValue} (${entry.market.cvdTrend})`} />
-          <Row label="BTC 24h" value={`${entry.market.btcChangePct}%`} />
-          <Row label="Funding" value={`${entry.market.fundingRate}%`} />
-          <Row label="L/S Ratio" value={String(entry.market.topLSRatio)} />
+          {hasMarketContext ? (
+            <>
+              <Row label="CVD" value={`${cvdValue} (${cvdTrend})`} />
+              <Row label="BTC 24h" value={`${btcChangePct}%`} />
+              <Row label="Funding" value={`${fundingRate}%`} />
+              <Row label="L/S Ratio" value={String(topLSRatio)} />
+            </>
+          ) : null}
+          <Row label="Giờ vào" value={formatJournalTime(entry.timestamp)} />
           <Row label="Phiên" value={`${entry.market.sessionType} · ${entry.market.hourVN}h VN`} />
 
-          {entry.strategySource === 'AUTO' ? (
+          {isAuto ? (
             <Row
               label="Quy tắc"
               value={autoRuleOfTrade(entry.id)?.name ?? entry.scoring.decision}
@@ -91,14 +105,15 @@ export function JournalEntryDetail({ entry, visible, onClose }: JournalEntryDeta
           <Row label="Optimal" value={formatUsdPrice(sym, entry.plan.entryZoneOptimal)} />
           <Row label="SL" value={`${formatUsdPrice(sym, entry.plan.slProposed)} → ${formatUsdPrice(sym, autoStopLoss ?? entry.plan.slActual)}`} />
           <Row label="TP1" value={formatUsdPrice(sym, entry.plan.tp1Actual || null)} />
-          <Row label="Size" value={`$${entry.plan.sizeActual}`} />
-          {entry.strategySource === 'AUTO' ? null : (
+          <Row label="Size" value={`$${entry.plan.sizeActual.toFixed(2)}`} />
+          {isAuto ? null : (
             <Row label="Entry quality" value={`${quality.score}/100 · ${quality.assessment}`} />
           )}
           {openReasonLabel ? <Row label="Lý do vào" value={openReasonLabel} /> : null}
 
           <Text style={styles.section}>Kết quả</Text>
           <Row label="Status" value={resolveJournalDisplayStatus(entry.outcome.status)} />
+          {closedAt ? <Row label="Giờ đóng" value={closedAt} /> : null}
           {entry.outcome.exitPrice != null ? (
             <Row label="Exit" value={formatUsdPrice(sym, entry.outcome.exitPrice)} />
           ) : null}

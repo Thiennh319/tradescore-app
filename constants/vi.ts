@@ -152,6 +152,9 @@ export const vi = {
     subtitle: (wallet: string, count: number) => `${wallet} · ${count} lệnh`,
     empty:
       'Ví này chưa có lệnh. Lệnh sẽ tự hiện ở đây khi điện thoại vào lệnh.',
+    emptyFiltered: (count: number) =>
+      `Không có lệnh nào khớp bộ lọc đang chọn (ví này có ${count} lệnh).`,
+    closedAt: (time: string) => `Đóng ${time}`,
     releaseTitle: 'v2.0.6',
     releaseNotes: [
       'Thêm ví 5 (V4.1 bắt đáy): tự dò 21 đồng, mua khi một đồng rơi rất mạnh rồi quay đầu, có TP và SL, giữ tối đa 4 giờ',

@@ -19,6 +19,7 @@ import { ActiveTradesPanel } from './components/journal/ActiveTradesPanel';
 import { MilestoneUpgradeModal } from './components/capital/MilestoneUpgradeModal';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { runAutoTrade } from './services/autoTrade/runner';
+import { countJournalOrders } from './services/journalService';
 import { SCAN_INTERVAL_MS } from './constants/scanSchedule';
 import { IS_APK_THIN_CLIENT, IS_DESKTOP_ANALYSIS_UI, SHOW_V41_TAB } from './constants/platformUi';
 import {
@@ -98,7 +99,8 @@ const fmt = (n: number, digits = 2) =>
 
 export default function App() {
   const hydrated = useTradeStore((st) => st.hydrated);
-  const persistSummary = useTradeStore((st) => st.persistSummary);
+  const journal = useTradeStore((st) => st.aiTradeJournal);
+  const orderCounts = useMemo(() => countJournalOrders(journal), [journal]);
   const tradeAppEnabled = useTradeAppState((st) => st.tradeAppEnabled);
   useTradeAppKeyboardLock(!tradeAppEnabled);
   const [prefsReady, setPrefsReady] = useState(false);
@@ -358,14 +360,13 @@ export default function App() {
     <ErrorBoundary>
       <AppHydrationGate ready={hydrated}>
       <SafeAreaView style={styles.root}>
-        {persistSummary &&
-        persistSummary.open + persistSummary.pending + persistSummary.closed > 0 ? (
+        {orderCounts.open + orderCounts.pending + orderCounts.closed > 0 ? (
           <View style={styles.persistBanner}>
             <Text style={styles.persistBannerText}>
               {vi.app.persistRestored(
-                persistSummary.open,
-                persistSummary.pending,
-                persistSummary.closed,
+                orderCounts.open,
+                orderCounts.pending,
+                orderCounts.closed,
               )}
             </Text>
           </View>

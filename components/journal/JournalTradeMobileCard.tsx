@@ -20,6 +20,7 @@ import {
   resolveJournalUlReviewRecommendationColor,
 } from '../../utils/journalRecommendationDisplay';
 import { getEsmSnapshotForSymbol, type EsmBridgeState } from '../../store/esmBridgeTypes';
+import { formatJournalTime, journalCloseTime } from '../../utils/journalTime';
 import { useAutoStopLoss } from '../../store/useAutoTradeStore';
 import { EsmRecommendationCell } from './EsmRecommendationCell';
 
@@ -33,15 +34,6 @@ function statusColor(status: string): string {
   if (status === 'LOSS') return COLORS.bearish;
   if (status === 'CANCELLED') return COLORS.textMuted;
   return COLORS.textSecondary;
-}
-
-function formatJournalTime(ts: number): string {
-  return new Date(ts).toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
 }
 
 function sourceLabel(entry: AiTradeJournalEntry): string {
@@ -91,6 +83,7 @@ export function JournalTradeMobileCard({
   const openReason = resolveJournalOpenReasonDisplay(entry);
   const closeReason = resolveJournalCloseReasonDisplay(entry);
   const stalePending = isPending && isStalePendingOrder(entry);
+  const closedAt = journalCloseTime(entry);
   const showPartialPnl = isOpen && (pnlBreakdown?.hasPartial ?? hasPartial);
   const marketPrice =
     isOpen || isPending
@@ -146,6 +139,7 @@ export function JournalTradeMobileCard({
             {displayStatus}
           </Text>
           <Text style={styles.timeText}>{formatJournalTime(entry.timestamp)}</Text>
+          {closedAt ? <Text style={styles.timeText}>{vi.journal.closedAt(closedAt)}</Text> : null}
         </View>
       </View>
 
