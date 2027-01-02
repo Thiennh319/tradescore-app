@@ -13,7 +13,8 @@ import { AUTO_RULES, AUTO_WALLET_IDS, AUTO_TRADE_CONFIG as C, HOUR_MS, type Auto
 import { allTrades, blockStopped, createWallet, isBreakEvenStop, isTrailedStop, signalClose, walletCapital } from './engine';
 import { computeTradeCosts } from './exchange';
 import { TREND_4H_EXIT_REASON, TREND_STOP_REASON } from './trendStop';
-import type { AutoTrade, AutoTradeState, AutoWallet } from './types';
+import { emaGapAtr } from './strategy';
+import type { AutoTrade, AutoTradeState, AutoWallet, TrendSnapshot } from './types';
 
 /** Lý do riêng của phần tự động; SL chưa dời và STOP tay dùng nhãn sẵn có của nhật ký. */
 function closeReason(trade: AutoTrade): string | undefined {
@@ -44,6 +45,9 @@ function openReason(trade: AutoTrade): string {
   if ('flow' in trade.inputs) {
     const share = (trade.inputs.flow.buyShare * 100).toFixed(1);
     return `Tự động: phần mua chủ động 7 ngày là ${share}%, thuộc nhóm ${long ? 'cao' : 'thấp'} nhất (${trade.strategyId})`;
+  }
+  if (trade.addedTo) {
+    return `Tự động: nhồi thêm vì xu hướng ${side} khung 4 giờ đã rõ, EMA50 và EMA200 cách nhau ${emaGapAtr((trade.inputs as { trend: TrendSnapshot }).trend).toFixed(2)} ATR ngày (${trade.strategyId})`;
   }
   if (!('coin' in trade.inputs)) {
     return `Tự động: EMA50 ${long ? 'trên' : 'dưới'} EMA200 khung 4 giờ, xu hướng ${side} (${trade.strategyId})`;

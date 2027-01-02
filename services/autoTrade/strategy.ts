@@ -1,6 +1,6 @@
 import type { TradeDirection } from '../../constants/scoring';
 import type { Kline } from '../binanceApi';
-import { AUTO_TRADE_CONFIG as C, type PullbackRule } from './config';
+import { AUTO_TRADE_CONFIG as C, type PullbackRule, type TrendRule } from './config';
 import type { StrategySnapshot, TrendSnapshot } from './types';
 
 function ema(values: number[], alpha: number): number[] {
@@ -62,6 +62,29 @@ export function computeTrendSnapshot(klines4h: Kline[], daily: Kline[]): TrendSn
 export function trendSide(s: { emaFast: number; emaSlow: number }): TradeDirection | null {
   if (s.emaFast === s.emaSlow) return null;
   return s.emaFast > s.emaSlow ? 'LONG' : 'SHORT';
+}
+
+const isBeyondFast = (side: TradeDirection, s: TrendSnapshot): boolean =>
+  side === 'LONG' ? s.close >= s.emaFast : s.close <= s.emaFast;
+
+/** Chiều được vào theo quy tắc xu hướng 4H; null là đứng ngoài. */
+export function trendEntry(rule: TrendRule, s: TrendSnapshot): TradeDirection | null {
+  const side = trendSide(s);
+  return side && (!rule.closeBeyondFast || isBeyondFast(side, s)) ? side : null;
+}
+
+/** Khoảng cách EMA50/EMA200 tính bằng ATR ngày: càng lớn thì xu hướng càng rõ. */
+export const emaGapAtr = (s: TrendSnapshot): number => Math.abs(s.emaFast - s.emaSlow) / s.dailyAtr;
+
+/** Xu hướng đã đủ rõ để nhồi thêm vào lệnh đầu đang có lãi. */
+export function shouldAdd(
+  rule: TrendRule,
+  s: TrendSnapshot,
+  first: { direction: TradeDirection; entryPrice: number },
+): boolean {
+  if (rule.addAtGap == null || trendEntry(rule, s) !== first.direction) return false;
+  const inProfit = first.direction === 'LONG' ? s.close > first.entryPrice : s.close < first.entryPrice;
+  return inProfit && emaGapAtr(s) >= rule.addAtGap;
 }
 
 /** Lệnh ngược xu hướng khi EMA50/EMA200 của chính đồng đó hoặc của BTC đi ngược chiều lệnh. */

@@ -45,7 +45,7 @@ export const MINUTE_MS = 60_000;
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 
-export const AUTO_RULE_IDS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+export const AUTO_RULE_IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const;
 export type AutoRuleId = (typeof AUTO_RULE_IDS)[number];
 
 interface AutoRuleBase {
@@ -77,6 +77,13 @@ export interface TrendRule extends AutoRuleBase {
   breakEvenAtr: number;
   /** SL hòa vốn cách giá vào một khoảng đủ trả phí hai chiều và trượt giá. */
   breakEvenCost: number;
+  /** Chỉ vào khi nến 4H đóng đúng phía EMA50: LONG ở trên, SHORT ở dưới. */
+  closeBeyondFast: boolean;
+  /**
+   * Nhồi một lần cho mỗi lệnh đầu khi EMA50 và EMA200 đã cách nhau ít nhất bấy nhiêu ATR ngày
+   * và giá đang có lãi so với lệnh đầu; null là không nhồi.
+   */
+  addAtGap: number | null;
 }
 
 /** V4.1: mua khi một đồng vừa rơi rất mạnh so với BTC và bắt đầu bật lên, nến 5 phút. */
@@ -147,6 +154,13 @@ const CRASH_BOUNCE: Omit<CrashBounceRule, keyof AutoRuleBase | 'minFalling'> = {
   maxOpen: 5,
 };
 
+const TREND_4H: Omit<TrendRule, keyof AutoRuleBase | 'closeBeyondFast' | 'addAtGap'> = {
+  kind: 'TREND_4H',
+  stopDailyAtr: 3,
+  breakEvenAtr: 1,
+  breakEvenCost: 0.0014,
+};
+
 export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
   A: {
     id: 'A',
@@ -173,16 +187,15 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
     minBtcMove: 0.15,
   },
   C: {
+    ...TREND_4H,
     id: 'C',
-    kind: 'TREND_4H',
     strategyId: 'TREND_4H_EMA50_200_BE_V2',
     name: 'Xu hướng 4 giờ',
     shortName: 'Xu hướng 4H',
     candleMs: 4 * HOUR_MS,
     symbols: AUTO_TRADE_SYMBOLS,
-    stopDailyAtr: 3,
-    breakEvenAtr: 1,
-    breakEvenCost: 0.0014,
+    closeBeyondFast: false,
+    addAtGap: null,
   },
   D: {
     ...CRASH_BOUNCE,
@@ -227,15 +240,28 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
     volatilityFloor: 0.02,
     entryWindowMs: DAY_MS,
   },
+  G: {
+    ...TREND_4H,
+    id: 'G',
+    strategyId: 'TREND_4H_EMA50_ADD_V1',
+    name: 'Xu hướng 4 giờ, lọc EMA50 và nhồi lệnh',
+    shortName: '4H có nhồi',
+    candleMs: 4 * HOUR_MS,
+    symbols: AUTO_TRADE_SYMBOLS,
+    closeBeyondFast: true,
+    addAtGap: 0.5,
+  },
 };
 
-export const AUTO_WALLET_IDS = ['1', '2', '3', '4', '5', '6', '7'] as const;
+export const AUTO_WALLET_IDS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
 export type AutoWalletId = (typeof AUTO_WALLET_IDS)[number];
 
 /** Một quy tắc chạy trong ví; ký quỹ mỗi lệnh tính theo vốn đã chốt của ví lúc vào. */
 export interface WalletRule {
   rule: AutoRule;
   marginRatio: number;
+  /** Ký quỹ của lệnh nhồi, với quy tắc có nhồi lệnh. */
+  addMarginRatio?: number;
   leverage: number;
 }
 
@@ -294,9 +320,18 @@ export const AUTO_WALLETS: Record<AutoWalletId, AutoWalletConfig> = {
     // Ký quỹ trung bình mỗi lệnh: tổng lệnh 1 lần vốn, 10 lệnh, đòn bẩy 2x.
     rules: [{ rule: AUTO_RULES.F, marginRatio: 0.05, leverage: 2 }],
   },
+  8: {
+    id: '8',
+    name: 'Ví 8: Xu hướng 4 giờ, lọc EMA50 và nhồi lệnh',
+    shortName: '4H có nhồi',
+    rules: [{ rule: AUTO_RULES.G, marginRatio: 0.05, addMarginRatio: 0.025, leverage: 5 }],
+  },
 };
 
 export const AUTO_WALLET_LIST: readonly AutoWalletConfig[] = AUTO_WALLET_IDS.map((id) => AUTO_WALLETS[id]);
+
+/** Thứ tự hiện trên màn hình: ví 8 là bản thử của ví 3 nên đứng ngay cạnh để dễ so sánh. */
+export const AUTO_WALLET_TAB_IDS: readonly AutoWalletId[] = ['1', '2', '3', '8', '4', '5', '6', '7'];
 
 export const AUTO_TRADE_CONFIG = {
   /** Vốn ban đầu của mỗi ví, USDT. */
@@ -338,7 +373,7 @@ export const walletSymbols = (walletId: AutoWalletId): string[] => [
 export function parseAutoTradeId(
   tradeId: string,
 ): { walletId: AutoWalletId; ruleId: AutoRuleId } | null {
-  const m = /^auto_([1-7])([A-F])_/.exec(tradeId);
+  const m = /^auto_([1-8])([A-G])_/.exec(tradeId);
   return m && { walletId: m[1] as AutoWalletId, ruleId: m[2] as AutoRuleId };
 }
 

@@ -168,6 +168,12 @@ export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBo
           tiếp theo {clock(candle + 2 * rule.candleMs)}
         </Text>
       ) : null}
+      {rule.kind === 'TREND_4H' && rule.addAtGap != null ? (
+        <Text style={styles.meta}>
+          Vào lệnh khi nến 4 giờ đóng đúng phía EMA50. Nhồi một lần khi EMA50 và EMA200 cách nhau từ {rule.addAtGap} ATR
+          ngày và lệnh đầu đang có lãi; lệnh nhồi có SL riêng.
+        </Text>
+      ) : null}
       <Text style={styles.meta}>{exitText(rule)}</Text>
       <Text style={[styles.meta, stale && styles.warn]}>
         {lastRunText(lastRunAt)}

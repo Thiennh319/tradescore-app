@@ -5,11 +5,11 @@ import type { AutoTrade, AutoTradeState } from '../services/autoTrade/types';
 import { persistGetJson, persistSetJson } from '../services/persistStorage';
 
 /** Các ví có từ bản 2.0.5; thiếu một ví nào thì dữ liệu coi như hỏng. */
-const FIRST_WALLET_IDS = AUTO_WALLET_IDS.slice(0, 4);
+const FIRST_WALLET_IDS: readonly AutoWalletId[] = ['1', '2', '3', '4'];
 
 /**
  * Trạng thái đã lưu hoặc tải về; null nếu không đọc được.
- * Bản cũ chưa có ví 5, 6, 7: thêm ví trống, các ví kia giữ nguyên từng lệnh.
+ * Bản cũ chưa có ví 5 đến ví 8: thêm ví trống, các ví kia giữ nguyên từng lệnh.
  */
 export function parseAutoTradeState(data: unknown): AutoTradeState | null {
   const s = data as AutoTradeState | null;

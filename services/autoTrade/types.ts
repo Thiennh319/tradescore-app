@@ -74,6 +74,8 @@ export interface AutoTrade {
   inputs: AutoTradeInputs;
   symbol: string;
   direction: TradeDirection;
+  /** Lệnh nhồi: mã của lệnh đầu mà nó thêm vào. */
+  addedTo?: string;
   /** openTime của nến tạo tín hiệu. */
   signalCandle: number;
   entryTime: number;

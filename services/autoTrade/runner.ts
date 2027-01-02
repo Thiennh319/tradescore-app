@@ -29,6 +29,7 @@ import {
   MINUTE_MS,
   type AutoWalletId,
   type TakerFlowRule,
+  type TrendRule,
   type WalletRule,
 } from './config';
 import {
@@ -46,13 +47,15 @@ import {
   orderNotional,
   restingStopFill,
   slotKey,
+  tradeToAdd,
   walletCapital,
 } from './engine';
 import { FALLBACK_FILTERS, fundingEvents, orderQuantity, smallestQuantity, slippedExit } from './exchange';
 import { applyManualStops, syncTradesToJournal } from './journalBridge';
 import { loadRuleSignal } from './signals';
+import { shouldAdd, trendSide } from './strategy';
 import { loadFlowMarket, pickFlow, weekStart, type FlowPick } from './takerFlow';
-import { isTradeAgainstTrend, lastClosedCandle, stopJournalOrdersAgainstTrend } from './trendStop';
+import { isTradeAgainstTrend, lastClosedCandle, loadTrendSnapshot, stopJournalOrdersAgainstTrend } from './trendStop';
 import type { AutoTrade, AutoTradeInputs, AutoTradeState, AutoWallet } from './types';
 
 const FIVE_MIN = 5 * 60_000;
@@ -239,7 +242,7 @@ async function notifyTrade(trade: AutoTrade): Promise<void> {
     : '';
   await presentLocalNotification({
     title: opened
-      ? `${tag} Đã vào ${trade.direction} ${coin}`
+      ? `${tag} ${trade.addedTo ? 'Đã nhồi thêm' : 'Đã vào'} ${trade.direction} ${coin}`
       : `${tag} Đã đóng ${coin}: ${trade.status === 'WIN' ? 'thắng' : 'thua'}`,
     body: opened
       ? `Giá vào ${trade.entryPrice} · ${stopNote} ${trade.stopLoss.toPrecision(6)}${targetNote}`
@@ -307,6 +310,7 @@ async function placeTrade(
   now: number,
   prices: StepPrices,
   size?: OrderSize,
+  addedTo?: string,
 ): Promise<AutoTrade | null> {
   const book = await prices.book(symbol);
   if (book.fromCache) throw new Error('chưa lấy được giá mua/bán hiện tại');
@@ -331,6 +335,7 @@ async function placeTrade(
     marginUsdt: (quantity * price) / leverage,
     leverage,
     tickSize: filters.tickSize,
+    addedTo,
     now,
   });
 }
@@ -363,8 +368,10 @@ async function enterNewTrades(
       const signal = await loadRuleSignal(rule, symbol, candle);
       if (!signal) continue;
       const { direction, inputs } = signal;
+      // Xu hướng đổi chiều là hết khóa, kể cả khi giá chưa đúng phía EMA50 để vào.
+      const side = inputs && 'trend' in inputs ? trendSide(inputs.trend) : direction;
       const blocked = { ...wallet.blocked };
-      if (direction && blocked[slot] !== direction) delete blocked[slot];
+      if (side && blocked[slot] !== side) delete blocked[slot];
       const trade =
         direction &&
         !blocked[slot] &&
@@ -376,6 +383,47 @@ async function enterNewTrades(
       wallet = {
         ...wallet,
         blocked,
+        trades: trade ? addTrade(wallet.trades, trade) : wallet.trades,
+        processed: { ...wallet.processed, [slot]: candle },
+      };
+    } catch (e) {
+      fail(symbol, e);
+    }
+  }
+  return { wallet, changed };
+}
+
+/** Nhồi thêm vào lệnh đầu khi nến 4H vừa đóng cho thấy xu hướng đã rõ; xét sau mọi lệnh đầu của nến đó. */
+async function enterAdds(
+  walletId: AutoWalletId,
+  walletRule: WalletRule,
+  rule: TrendRule,
+  start: AutoWallet,
+  now: number,
+  prices: StepPrices,
+  fail: ReportError,
+): Promise<WalletStep> {
+  const candle = lastClosedCandle(now, rule.candleMs);
+  const changed: AutoTrade[] = [];
+  let wallet = start;
+  if (now - (candle + rule.candleMs) > C.entryWindowMs) return { wallet, changed };
+
+  const size = { ...walletRule, marginRatio: walletRule.addMarginRatio ?? 0 };
+  for (const symbol of rule.symbols) {
+    const slot = slotKey(rule.id, `${symbol}+`);
+    const first = tradeToAdd(wallet.trades, rule.id, symbol);
+    // Lệnh đầu vừa mở ở chính nến này thì chờ nến sau.
+    if (!first || first.signalCandle >= candle || (wallet.processed[slot] ?? 0) >= candle) continue;
+    try {
+      const trend = await loadTrendSnapshot(symbol, candle);
+      if (!trend) continue;
+      const signal = { direction: first.direction, inputs: { trend } };
+      const trade = shouldAdd(rule, trend, first)
+        ? await placeTrade(walletId, size, wallet, symbol, candle, signal, now, prices, undefined, first.id)
+        : null;
+      if (trade) changed.push(trade);
+      wallet = {
+        ...wallet,
         trades: trade ? addTrade(wallet.trades, trade) : wallet.trades,
         processed: { ...wallet.processed, [slot]: candle },
       };
@@ -508,6 +556,10 @@ export async function stepAutoTrade(
           ? await rebalanceFlow(id, walletRule, rule, step.wallet, now, prices, fail)
           : await enterNewTrades(id, walletRule, step.wallet, now, prices, fail);
       changed.push(...step.changed);
+      if (rule.kind === 'TREND_4H' && rule.addAtGap != null) {
+        step = await enterAdds(id, walletRule, rule, step.wallet, now, prices, fail);
+        changed.push(...step.changed);
+      }
     }
     wallets[id] = step.wallet;
   }

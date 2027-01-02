@@ -1,7 +1,7 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../../constants/scoring';
 import { RADIUS, SPACING } from '../../constants/theme';
-import { AUTO_WALLET_LIST, type AutoWalletId } from '../../services/autoTrade/config';
+import { AUTO_WALLET_TAB_IDS, AUTO_WALLETS, type AutoWalletId } from '../../services/autoTrade/config';
 import { createWallet, walletCapital } from '../../services/autoTrade/engine';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 
@@ -17,7 +17,8 @@ export function WalletTabs({ value, onChange }: WalletTabsProps) {
   const auto = useAutoTradeStore((s) => s.state);
   return (
     <View style={styles.row}>
-      {AUTO_WALLET_LIST.map(({ id, shortName }) => {
+      {AUTO_WALLET_TAB_IDS.map((id) => {
+        const { shortName } = AUTO_WALLETS[id];
         const active = id === value;
         const capital = walletCapital(auto?.wallets[id] ?? createWallet());
         return (

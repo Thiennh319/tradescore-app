@@ -55,6 +55,7 @@ function ClosedRow({ trade, showRule }: { trade: AutoTrade; showRule: boolean })
           <Text style={{ color: trade.direction === 'LONG' ? COLORS.bullish : COLORS.bearish }}>
             {trade.direction}
           </Text>
+          {trade.addedTo ? <Text style={styles.rule}> · lệnh nhồi</Text> : null}
           {showRule ? <Text style={styles.rule}> · {AUTO_RULES[trade.ruleId].shortName}</Text> : null}
         </Text>
         <Text style={[styles.pnl, { color: pnlColor(pnl) }]}>

@@ -40,7 +40,7 @@ export function createAutoTradeState(now: number): AutoTradeState {
     version: 2,
     mode: 'SIMULATION',
     startedAt: now,
-    wallets: { 1: createWallet(), 2: createWallet(), 3: createWallet(), 4: createWallet(), 5: createWallet(), 6: createWallet(), 7: createWallet() },
+    wallets: { 1: createWallet(), 2: createWallet(), 3: createWallet(), 4: createWallet(), 5: createWallet(), 6: createWallet(), 7: createWallet(), 8: createWallet() },
     missedHours: 0,
     lastRunAt: null,
     lastError: null,
@@ -105,11 +105,13 @@ export function orderNotional(wallet: AutoWallet, marginRatio: number, leverage:
  * Quy tắc xu hướng 4H: lệnh bị dừng trước khi xu hướng đổi thì đồng đó nghỉ
  * tới lần đổi chiều kế tiếp, không vào lại ngay ở nến sau.
  * Riêng lệnh dừng ở SL hòa vốn thì được vào lại khi nến 4 giờ kế tiếp đóng.
+ * Lệnh nhồi bị dừng thì không khóa đồng đó: chỉ lệnh đầu quyết định.
  */
 export function blockStopped(wallet: AutoWallet, closed: AutoTrade[]): AutoWallet {
   const stopped = closed.filter(
     (t) =>
       AUTO_RULES[t.ruleId].kind === 'TREND_4H' &&
+      !t.addedTo &&
       t.exitReason !== 'TREND' &&
       !(t.exitReason === 'SL' && isBreakEvenStop(t)),
   );
@@ -129,8 +131,20 @@ export function canOpen(
   if (open.some((t) => t.symbol === symbol)) return false;
   const rule = AUTO_RULES[ruleId];
   if (rule.kind === 'CRASH_BOUNCE') return open.length < rule.maxOpen;
-  const sameDirection = open.filter((t) => t.direction === direction).length;
+  const sameDirection = open.filter((t) => t.direction === direction && !t.addedTo).length;
   return sameDirection < (rule.kind === 'TAKER_FLOW' ? rule.perSide : C.maxSameDirection);
+}
+
+/** Lệnh đầu còn mở và chưa được nhồi lần nào. */
+export function tradeToAdd(trades: AutoTrade[], ruleId: AutoRuleId, symbol: string): AutoTrade | undefined {
+  return trades.find(
+    (t) =>
+      t.status === 'OPEN' &&
+      t.ruleId === ruleId &&
+      t.symbol === symbol &&
+      !t.addedTo &&
+      !trades.some((other) => other.addedTo === t.id),
+  );
 }
 
 /** Cú rơi này xảy ra khi đồng đó còn đang có lệnh: không dùng để mua tiếp. */
@@ -190,6 +204,7 @@ export function openTrade(input: {
   marginUsdt: number;
   leverage: number;
   tickSize: number;
+  addedTo?: string;
   now: number;
 }): AutoTrade {
   const { rule, inputs } = input;
@@ -201,6 +216,7 @@ export function openTrade(input: {
     inputs,
     symbol: input.symbol,
     direction: input.direction,
+    ...(input.addedTo ? { addedTo: input.addedTo } : {}),
     signalCandle: input.signalCandle,
     entryTime: input.now,
     entryPrice: input.price,

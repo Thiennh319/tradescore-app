@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WalletSummaryCard } from '../components/wallets/WalletSummaryCard';
-import { AUTO_WALLET_IDS } from '../services/autoTrade/config';
+import { AUTO_WALLET_TAB_IDS } from '../services/autoTrade/config';
 import { COLORS } from '../constants/scoring';
 import { SPACING } from '../constants/theme';
 import { vi } from '../constants/vi';
@@ -30,7 +30,7 @@ export function SettingsScreen({ focusCapital = false }: SettingsScreenProps) {
     >
       <Text style={styles.title}>{vi.settings.title}</Text>
       <Text style={styles.subtitle}>{vi.settings.subtitle}</Text>
-      {AUTO_WALLET_IDS.map((id) => (
+      {AUTO_WALLET_TAB_IDS.map((id) => (
         <WalletSummaryCard key={id} walletId={id} />
       ))}
     </ScrollView>

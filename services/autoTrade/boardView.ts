@@ -6,12 +6,13 @@ import {
   AUTO_TRADE_SYMBOLS,
   type AutoRule,
   type PullbackRule,
+  type TrendRule,
   type WalletRule,
 } from './config';
-import { canOpen, orderNotional, signalClose, slotKey } from './engine';
+import { canOpen, orderNotional, signalClose, slotKey, tradeToAdd } from './engine';
 import { FALLBACK_FILTERS, orderQuantity } from './exchange';
 import { loadRuleSignal } from './signals';
-import { resolveSignal, trendSide } from './strategy';
+import { emaGapAtr, resolveSignal, shouldAdd, trendEntry, trendSide } from './strategy';
 import { lastClosedCandle } from './trendStop';
 import type { AutoTradeInputs, AutoWallet, StrategySnapshot, TrendSnapshot } from './types';
 
@@ -134,20 +135,44 @@ function pullbackState(
   return { status: 'WAITING', direction: wanted, checks, note: `Chờ ${missing.join(' và ')} để vào ${wanted}` };
 }
 
+/** Lệnh đầu đang chạy: đã nhồi chưa, hoặc còn chờ gì. */
+function addNote(rule: TrendRule, trend: TrendSnapshot, wallet: AutoWallet, symbol: string): string {
+  if (rule.addAtGap == null) return 'Đang có lệnh AUTO';
+  const first = tradeToAdd(wallet.trades, rule.id, symbol);
+  if (!first) return 'Đang có lệnh AUTO, đã nhồi hoặc hết lượt nhồi';
+  return shouldAdd(rule, trend, first)
+    ? 'Đang có lệnh AUTO, đủ điều kiện nhồi. Điện thoại xét nhồi khi nến 4 giờ đóng'
+    : `Đang có lệnh AUTO, chờ nhồi: EMA cách nhau từ ${rule.addAtGap} ATR ngày, giá đúng phía EMA50 và đang có lãi`;
+}
+
 function trendState(
   walletRule: WalletRule,
+  rule: TrendRule,
   { symbol, candle }: AutoRuleSnapshot,
   trend: TrendSnapshot,
   wallet: AutoWallet,
   now: number,
 ): RowState {
-  const { rule } = walletRule;
   const slot = slotKey(rule.id, symbol);
   const side = trendSide(trend);
   const checks: AutoRuleCheck[] = [
     { label: 'Xu hướng 4 giờ (EMA50/EMA200)', value: trendName(trend), ok: side != null },
     { label: 'EMA50 cách EMA200', value: signedPct(trend.emaFast, trend.emaSlow), ok: side != null },
   ];
+  if (rule.closeBeyondFast) {
+    checks.push({
+      label: side === 'SHORT' ? 'Giá dưới EMA50' : 'Giá trên EMA50',
+      value: signedPct(trend.close, trend.emaFast),
+      ok: trendEntry(rule, trend) != null,
+    });
+  }
+  if (rule.addAtGap != null) {
+    checks.push({
+      label: `Đủ rõ để nhồi (EMA cách từ ${rule.addAtGap} ATR ngày)`,
+      value: emaGapAtr(trend).toFixed(2),
+      ok: emaGapAtr(trend) >= rule.addAtGap,
+    });
+  }
   if (!side) return { status: 'NO_TREND', direction: null, checks, note: 'Đứng ngoài: chưa rõ xu hướng' };
   if (wallet.blocked[slot] === side) {
     return {
@@ -156,6 +181,10 @@ function trendState(
       checks,
       note: `Đứng ngoài: lệnh ${side} vừa bị dừng, chờ xu hướng 4 giờ đổi chiều`,
     };
+  }
+  if (!trendEntry(rule, trend)) {
+    const wanted = side === 'LONG' ? 'trên' : 'dưới';
+    return { status: 'WAITING', direction: side, checks, note: `Có xu hướng, chờ nến 4 giờ đóng ${wanted} EMA50` };
   }
   const why = obstacle(walletRule, wallet, symbol, side, trend.close);
   if (why) return { status: 'WAITING', direction: side, checks, note: `Có xu hướng, nhưng ${why}` };
@@ -198,16 +227,20 @@ export function buildAutoRuleRow(
     const checks =
       rule.kind === 'PULLBACK' && 'coin' in inputs
         ? pullbackChecks(rule, symbol, running.direction, inputs.coin, inputs.btc)
-        : 'trend' in inputs
-          ? trendState(walletRule, snapshot, inputs.trend, wallet, now).checks
+        : rule.kind === 'TREND_4H' && 'trend' in inputs
+          ? trendState(walletRule, rule, snapshot, inputs.trend, wallet, now).checks
           : [];
-    return { symbol, close, status: 'RUNNING', direction: running.direction, checks, note: 'Đang có lệnh AUTO' };
+    const note =
+      rule.kind === 'TREND_4H' && 'trend' in inputs
+        ? addNote(rule, inputs.trend, wallet, symbol)
+        : 'Đang có lệnh AUTO';
+    return { symbol, close, status: 'RUNNING', direction: running.direction, checks, note };
   }
   if (rule.kind === 'PULLBACK' && 'coin' in inputs) {
     return { symbol, close, ...pullbackState(walletRule, rule, snapshot, inputs.coin, inputs.btc, wallet, now) };
   }
-  if ('trend' in inputs) {
-    return { symbol, close, ...trendState(walletRule, snapshot, inputs.trend, wallet, now) };
+  if (rule.kind === 'TREND_4H' && 'trend' in inputs) {
+    return { symbol, close, ...trendState(walletRule, rule, snapshot, inputs.trend, wallet, now) };
   }
   throw new Error(`Số liệu không khớp quy tắc ${rule.id}`);
 }

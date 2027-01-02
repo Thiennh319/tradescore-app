@@ -37,11 +37,12 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
   const s = summarizeWallet(wallet, Date.now(), markBySymbol);
   const positions = walletPositions(wallet);
   const sizes = rules
-    .map(({ rule, marginRatio, leverage }) => {
+    .map(({ rule, marginRatio, addMarginRatio, leverage }) => {
       if (rule.kind === 'TAKER_FLOW') {
         return `trung bình ${marginRatio * 100}% vốn, ${rule.perSide} lệnh mua và ${rule.perSide} lệnh bán khống, đòn bẩy ${leverage}x`;
       }
-      const size = `${marginRatio * 100}% vốn, đòn bẩy ${leverage}x`;
+      const add = addMarginRatio ? `, nhồi một lần ${addMarginRatio * 100}% vốn` : '';
+      const size = `${marginRatio * 100}% vốn${add}, đòn bẩy ${leverage}x`;
       return rules.length > 1 ? `${rule.shortName} ${size}` : size;
     })
     .join('; ');

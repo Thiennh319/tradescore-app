@@ -2,10 +2,11 @@
 import { BUILD_DATE_YMD } from './buildDate.generated';
 
 export const BUILD_INFO = {
-  version: '2.0.7',
+  version: '2.0.8',
   /** Set at build via scripts/stamp-build-date.mjs (Asia/Ho_Chi_Minh YYYY-MM-DD). */
   buildDate: BUILD_DATE_YMD,
   changelog: [
+    'V2.0.8: thêm ví 8 (xu hướng 4 giờ, lọc EMA50, lệnh đầu 5% vốn, nhồi một lần 2,5%) nằm cạnh ví 3; bảy ví cũ giữ nguyên quy tắc, lệnh đang chạy và nhật ký',
     'V2.0.7: thêm ví 6 (bắt đáy khi cả chợ rơi) và ví 7 (mua chủ động theo tuần), mỗi ví 100 USDT; năm ví cũ giữ nguyên quy tắc, lệnh đang chạy và nhật ký',
     'V2.0.6 (app web, 30/12): đếm đúng số lệnh đang chạy, báo rõ khi bộ lọc không ra lệnh, chi tiết lệnh bỏ số điền sẵn và làm tròn ký quỹ, Nhật ký có giờ đóng lệnh',
     'V2.0.6: thêm ví 5 (V4.1 bắt đáy) tự dò 21 đồng, có TP/SL, giữ tối đa 4 giờ; bốn ví cũ giữ nguyên quy tắc, lệnh đang chạy và nhật ký',
