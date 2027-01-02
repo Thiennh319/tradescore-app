@@ -14,6 +14,7 @@ import {
 } from '../../services/journalService';
 import { autoSourceLabel } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { describeFunding } from '../../utils/fundingDisplay';
 import { openPnlPercent } from '../../utils/journalUnrealizedDisplay';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import {
@@ -22,7 +23,7 @@ import {
 } from '../../utils/journalRecommendationDisplay';
 import { getEsmSnapshotForSymbol, type EsmBridgeState } from '../../store/esmBridgeTypes';
 import { formatJournalTime, journalCloseTime } from '../../utils/journalTime';
-import { useAutoStopLoss } from '../../store/useAutoTradeStore';
+import { useAutoStopLoss, useAutoTradeById } from '../../store/useAutoTradeStore';
 import { EsmRecommendationCell } from './EsmRecommendationCell';
 
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
@@ -76,6 +77,8 @@ export function JournalTradeMobileCard({
   const sym = entry.symbol as AppTradeSymbol;
   const stopLoss = useAutoStopLoss(entry.id) ?? entry.plan.slActual;
   const isOpen = entry.outcome.status === 'OPEN';
+  const autoTrade = useAutoTradeById(entry.id);
+  const funding = isOpen && autoTrade ? describeFunding(autoTrade) : null;
   const isPending = entry.outcome.status === 'PENDING';
   const isLong = entry.scoring.direction === 'LONG';
   const dirColor = isLong ? COLORS.bullish : COLORS.bearish;
@@ -186,6 +189,14 @@ export function JournalTradeMobileCard({
             </Text>
           )}
         </View>
+        {funding ? (
+          <View style={styles.priceCell}>
+            <Text style={styles.priceLabel}>{vi.journal.colFunding}</Text>
+            <Text style={[styles.priceValue, { color: funding.color }]}>
+              {[funding.amount, funding.note].filter(Boolean).join(', ')}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       {openReason ? (

@@ -81,6 +81,7 @@ export function ActiveTradesPanel({ walletId, signalRows, v41Rows = [] }: Active
           <Text style={styles.empty}>{vi.journal.activeTradesEmpty}</Text>
         ) : (
           <JournalTradeTable
+            showFunding
             entries={activeEntries}
             pageResetKey={`active-${walletId}-${activeEntries.length}`}
             markBySymbol={markBySymbol}

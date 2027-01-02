@@ -176,6 +176,7 @@ export const vi = {
     colEntry: 'Entry',
     colCurrentExit: 'Current/Exit',
     colPnl: 'PnL',
+    colFunding: 'Funding',
     colOpenReason: 'Open Reason',
     colCloseReason: 'Close Reason',
     colAction: 'Action',

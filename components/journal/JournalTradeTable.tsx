@@ -15,6 +15,7 @@ import {
 } from '../../services/journalService';
 import { autoSourceLabel } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { describeFunding } from '../../utils/fundingDisplay';
 import { openPnlPercent } from '../../utils/journalUnrealizedDisplay';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import { resolveJournalLiveMark } from '../../hooks/useJournalMarketSync';
@@ -25,7 +26,7 @@ import {
 import { EsmRecommendationCell } from './EsmRecommendationCell';
 import { MemoJournalTradeMobileCard } from './JournalTradeMobileCard';
 import { formatJournalTime, journalCloseTime } from '../../utils/journalTime';
-import { useAutoStopLoss } from '../../store/useAutoTradeStore';
+import { useAutoStopLoss, useAutoTradeById } from '../../store/useAutoTradeStore';
 import { useTradeStore } from '../../store/useTradeStore';
 import { getEsmSnapshotForSymbol, type EsmBridgeState } from '../../store/esmBridgeTypes';
 
@@ -43,6 +44,7 @@ const COL = {
   takeProfit: 76,
   currentExit: 76,
   pnl: 108,
+  funding: 96,
   openReason: 96,
   closeReason: 96,
   action: 108,
@@ -77,11 +79,25 @@ export interface JournalTradeTableProps {
   onStopTrade?: (entry: AiTradeJournalEntry) => void;
   onConfirmFill?: (entry: AiTradeJournalEntry) => void;
   onCancelPending?: (entry: AiTradeJournalEntry) => void;
+  /** Bảng lệnh đang chạy: hiện cột Funding thay cột Close Reason (luôn trống ở bảng này). */
+  showFunding?: boolean;
   /** Bật phân trang (mặc định 5 dòng/trang). */
   paginated?: boolean;
   pageSize?: number;
   /** Đổi khi filter thay đổi → reset về trang 1. */
   pageResetKey?: string;
+}
+
+function FundingCell({ tradeId }: { tradeId: string }) {
+  const funding = describeFunding(useAutoTradeById(tradeId));
+  return (
+    <View style={{ width: COL.funding }}>
+      <Text style={[styles.pnlPctCell, { color: funding.color }]} numberOfLines={1}>
+        {funding.amount}
+      </Text>
+      {funding.note ? <Text style={styles.pnlNote}>{funding.note}</Text> : null}
+    </View>
+  );
 }
 
 function HeadCell({ text, width }: { text: string; width: number }) {
@@ -179,6 +195,7 @@ function JournalTradeRow({
   unrealizedPnl,
   pnlBreakdown,
   advisorLabel,
+  showFunding,
   esmBridge,
   onDetail,
   onStopTrade,
@@ -191,6 +208,7 @@ function JournalTradeRow({
   pnlBreakdown?: JournalPnlBreakdown;
   /** Per-entry Position Advisor label (OPEN); omitted → ESM fallback. */
   advisorLabel?: string;
+  showFunding?: boolean;
   esmBridge: EsmBridgeState;
   onDetail?: (entry: AiTradeJournalEntry) => void;
   onStopTrade?: (entry: AiTradeJournalEntry) => void;
@@ -339,12 +357,15 @@ function JournalTradeRow({
           </>
         )}
       </View>
+      {showFunding ? <FundingCell tradeId={entry.id} /> : null}
       <Text style={[styles.cell, styles.reasonCell, { width: COL.openReason }]} numberOfLines={2}>
         {openReason ?? '—'}
       </Text>
-      <Text style={[styles.cell, styles.reasonCell, { width: COL.closeReason }]} numberOfLines={2}>
-        {closeReason ?? '—'}
-      </Text>
+      {showFunding ? null : (
+        <Text style={[styles.cell, styles.reasonCell, { width: COL.closeReason }]} numberOfLines={2}>
+          {closeReason ?? '—'}
+        </Text>
+      )}
       <View style={[styles.actionCell, { width: COL.action }]}>
         {isOpen && onStopTrade ? (
           <Pressable onPress={() => onStopTrade(entry)} style={[styles.actionBtn, styles.stopBtn, webPointer]}>
@@ -421,6 +442,7 @@ export function JournalTradeTable({
   paginated = true,
   pageSize = JOURNAL_TABLE_PAGE_SIZE,
   pageResetKey,
+  showFunding = false,
 }: JournalTradeTableProps) {
   const [page, setPage] = useState(1);
   const esmBridge = useTradeStore((s) => s.esmBridge);
@@ -478,8 +500,9 @@ export function JournalTradeTable({
             <HeadCell text="TP" width={COL.takeProfit} />
             <HeadCell text={vi.journal.colCurrentExit} width={COL.currentExit} />
             <HeadCell text={vi.journal.colPnl} width={COL.pnl} />
+            {showFunding ? <HeadCell text={vi.journal.colFunding} width={COL.funding} /> : null}
             <HeadCell text={vi.journal.colOpenReason} width={COL.openReason} />
-            <HeadCell text={vi.journal.colCloseReason} width={COL.closeReason} />
+            {showFunding ? null : <HeadCell text={vi.journal.colCloseReason} width={COL.closeReason} />}
             <HeadCell text={vi.journal.colAction} width={COL.action} />
             <HeadCell text={vi.journal.colTime} width={COL.time} />
           </View>
@@ -491,6 +514,7 @@ export function JournalTradeTable({
               unrealizedPnl={unrealizedById[entry.id] ?? null}
               pnlBreakdown={pnlBreakdownById?.[entry.id]}
               advisorLabel={advisorLabelById?.[entry.id]}
+              showFunding={showFunding}
               esmBridge={esmBridge}
               onDetail={onDetail}
               onStopTrade={onStopTrade}
