@@ -34,6 +34,8 @@ function exitLabel(trade: AutoTrade): string {
       return `Hết ${(trade.maxHoldMs ?? 0) / HOUR_MS} giờ`;
     case 'TREND':
       return 'Đổi xu hướng';
+    case 'REBALANCE':
+      return 'Ra khỏi danh sách tuần';
     case 'LIQ':
       return 'Bị thanh lý';
     case 'MANUAL':

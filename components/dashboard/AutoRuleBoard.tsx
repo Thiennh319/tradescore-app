@@ -10,8 +10,10 @@ import {
   type AutoRule,
   type AutoWalletId,
   type CrashBounceRule,
+  type TakerFlowRule,
   type WalletRule,
 } from '../../services/autoTrade/config';
+import { weekStart } from '../../services/autoTrade/takerFlow';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 import { formatUsdPrice } from '../../utils/formatPrice';
 
@@ -69,7 +71,7 @@ function PairCard({ row, price }: { row: AutoRuleRow; price?: number }) {
   );
 }
 
-function exitText(rule: AutoRule): string {
+function exitText(rule: Exclude<AutoRule, TakerFlowRule>): string {
   if (rule.kind === 'CRASH_BOUNCE') {
     return `Thoát lệnh: SL dưới đáy ${rule.stopBelowBottom * 100}% cú giảm, TP bằng ${rule.takeProfitOfFall * 100}% cú giảm, giữ tối đa ${rule.maxHoldMs / HOUR_MS} giờ`;
   }
@@ -94,8 +96,38 @@ export function CrashBounceStatus({ rule }: { rule: CrashBounceRule }) {
       <Text style={styles.title}>{rule.name}: đang tự dò {rule.symbols.length} đồng</Text>
       <Text style={styles.meta}>
         Mua khi một đồng giảm hơn BTC từ {rule.minDrop * 100}% trong 30 phút rồi quay đầu. Lệnh khớp mới hiện ở bên dưới.
+        {rule.minFalling > 1 ? ` Chỉ mua khi ít nhất ${rule.minFalling} đồng cùng rơi, bỏ qua đồng rơi một mình.` : ''}
       </Text>
       <Text style={styles.meta}>{exitText(rule)}</Text>
+      <Text style={[styles.meta, stale && styles.warn]}>{lastRunText(lastRunAt)}</Text>
+      {lastError ? <Text style={[styles.meta, styles.warn]}>Lỗi lần chạy cuối: {lastError}</Text> : null}
+    </View>
+  );
+}
+
+const day = (ms: number): string =>
+  new Date(ms).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+
+/** Ví đổi danh sách mỗi tuần: các lệnh đang giữ hiện ở danh sách lệnh bên dưới. */
+export function TakerFlowStatus({ rule }: { rule: TakerFlowRule }) {
+  const lastRunAt = useAutoTradeStore((s) => s.state?.lastRunAt ?? null);
+  const lastError = useAutoTradeStore((s) => s.state?.lastError ?? null);
+  const stale = lastRunAt == null || Date.now() - lastRunAt > STALE_RUN_MS;
+  const next = weekStart(Date.now()) + 7 * 24 * HOUR_MS;
+  return (
+    <View style={styles.panel}>
+      <Text style={styles.title}>{rule.name}: lần đổi danh sách tới {clock(next)} ngày {day(next)}</Text>
+      <Text style={styles.meta}>
+        Trong {rule.topCoins} đồng giao dịch nhiều nhất: mua {rule.perSide} đồng được mua chủ động nhiều nhất, tính chung{' '}
+        {rule.flowDays.join(', ')} ngày gần đây, bán khống {rule.perSide} đồng ít nhất. Đồng dao động mạnh được đặt ít tiền hơn.
+      </Text>
+      <Text style={styles.meta}>
+        Tránh lệnh xấu: không mua đồng đã tăng quá {rule.maxChase * 100}% trong {rule.chaseDays} ngày, không bán khống đồng
+        đã giảm quá mức đó.
+      </Text>
+      <Text style={styles.meta}>
+        Thoát lệnh: khi đồng ra khỏi danh sách tuần mới. Không đặt SL và TP; mức SL hiện ở bảng lệnh là giá mất hết ký quỹ.
+      </Text>
       <Text style={[styles.meta, stale && styles.warn]}>{lastRunText(lastRunAt)}</Text>
       {lastError ? <Text style={[styles.meta, styles.warn]}>Lỗi lần chạy cuối: {lastError}</Text> : null}
     </View>
@@ -110,7 +142,7 @@ interface AutoRuleBoardProps {
 
 /** Bảng tín hiệu theo đúng một quy tắc tự động trade của ví. */
 export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBoardProps) {
-  const { rule } = walletRule;
+  const rule = walletRule.rule as Exclude<AutoRule, TakerFlowRule>;
   const { rows, candle, loading, refresh, lastRunAt, lastError } = useAutoRuleBoard(walletId, walletRule);
   const [onlyReady, setOnlyReady] = useState(false);
 

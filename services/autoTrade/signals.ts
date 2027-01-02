@@ -14,6 +14,8 @@ export async function loadRuleSignal(
   symbol: string,
   candle: number,
 ): Promise<RuleSignal | null> {
+  // Xét cả danh sách mỗi tuần một lần, không theo từng đồng: xem takerFlow.ts.
+  if (rule.kind === 'TAKER_FLOW') return null;
   if (rule.kind === 'CRASH_BOUNCE') {
     const bounce = await loadBounce(rule, symbol, candle);
     if (bounce === undefined) return null;

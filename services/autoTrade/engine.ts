@@ -22,6 +22,7 @@ import {
   TAKER_FEE_RATE,
 } from './exchange';
 import type {
+  FundingEvent,
   AutoTrade,
   AutoTradeExitReason,
   AutoTradeInputs,
@@ -39,7 +40,7 @@ export function createAutoTradeState(now: number): AutoTradeState {
     version: 2,
     mode: 'SIMULATION',
     startedAt: now,
-    wallets: { 1: createWallet(), 2: createWallet(), 3: createWallet(), 4: createWallet(), 5: createWallet() },
+    wallets: { 1: createWallet(), 2: createWallet(), 3: createWallet(), 4: createWallet(), 5: createWallet(), 6: createWallet(), 7: createWallet() },
     missedHours: 0,
     lastRunAt: null,
     lastError: null,
@@ -128,7 +129,8 @@ export function canOpen(
   if (open.some((t) => t.symbol === symbol)) return false;
   const rule = AUTO_RULES[ruleId];
   if (rule.kind === 'CRASH_BOUNCE') return open.length < rule.maxOpen;
-  return open.filter((t) => t.direction === direction).length < C.maxSameDirection;
+  const sameDirection = open.filter((t) => t.direction === direction).length;
+  return sameDirection < (rule.kind === 'TAKER_FLOW' ? rule.perSide : C.maxSameDirection);
 }
 
 /** Cú rơi này xảy ra khi đồng đó còn đang có lệnh: không dùng để mua tiếp. */
@@ -143,6 +145,7 @@ export function isBounceUsed(trades: AutoTrade[], ruleId: AutoRuleId, symbol: st
 /** Giá đóng của nến tạo tín hiệu. */
 export function signalClose(inputs: AutoTradeInputs): number {
   if ('coin' in inputs) return inputs.coin.close;
+  if ('flow' in inputs) return inputs.flow.close;
   return 'trend' in inputs ? inputs.trend.close : inputs.bounce.close;
 }
 
@@ -153,6 +156,7 @@ function exitPlan(
   direction: TradeDirection,
   price: number,
   tickSize: number,
+  leverage: number,
 ): Pick<AutoTrade, 'stopLoss' | 'takeProfit' | 'trail' | 'maxHoldMs'> {
   const stopFrom = (distance: number) => roundPrice(price - sign(direction) * distance, tickSize);
   if (rule.kind === 'PULLBACK' && 'coin' in inputs) {
@@ -170,6 +174,8 @@ function exitPlan(
       maxHoldMs: rule.maxHoldMs,
     };
   }
+  // Không đặt SL: mốc này nằm sau giá thanh lý, tức là mất hết ký quỹ của lệnh.
+  if (rule.kind === 'TAKER_FLOW') return { stopLoss: stopFrom(price / leverage) };
   throw new Error(`Số liệu không khớp quy tắc ${rule.id}`);
 }
 
@@ -198,7 +204,7 @@ export function openTrade(input: {
     signalCandle: input.signalCandle,
     entryTime: input.now,
     entryPrice: input.price,
-    ...exitPlan(rule, inputs, input.direction, input.price, input.tickSize),
+    ...exitPlan(rule, inputs, input.direction, input.price, input.tickSize, input.leverage),
     tickSize: input.tickSize,
     marginUsdt: input.marginUsdt,
     leverage: input.leverage,
@@ -206,6 +212,12 @@ export function openTrade(input: {
     checkedUntil: input.now,
     lastPrice: input.price,
   };
+}
+
+function mergeFunding(events: FundingEvent[] | undefined): FundingEvent[] | undefined {
+  if (!events || events.length < 2) return events;
+  const sum = (pick: (f: FundingEvent) => number) => events.reduce((total, f) => total + pick(f), 0);
+  return [{ time: events[events.length - 1]!.time, rate: sum((f) => f.rate), amount: sum((f) => f.amount) }];
 }
 
 function closeTrade(
@@ -216,7 +228,9 @@ function closeTrade(
 ): AutoTrade {
   // Lệnh đóng trước kỳ funding nào thì không trả hay nhận kỳ đó.
   const funding = trade.funding?.filter((f) => f.time <= exitTime);
-  const held = { ...trade, funding };
+  // Ví đổi danh sách mỗi tuần có rất nhiều lệnh: gộp các kỳ funding để dữ liệu đồng bộ không phình to.
+  const merged = AUTO_RULES[trade.ruleId].kind === 'TAKER_FLOW' ? mergeFunding(funding) : funding;
+  const held = { ...trade, funding: merged };
   const costs = exitReason === 'LIQ' ? liquidationCosts(held) : computeTradeCosts(held, exitPrice);
   const pnlUsdt = costs.net;
   return {
@@ -373,6 +387,11 @@ export function applyPrice(
 /** Đóng ở giá khớp hiện tại vì xu hướng đã ngược chiều lệnh. */
 export function closeForTrend(trade: AutoTrade, fill: number, now: number): AutoTrade {
   return trade.status === 'OPEN' ? closeTrade(trade, fill, now, 'TREND') : trade;
+}
+
+/** Đồng không còn trong danh sách tuần mới. */
+export function closeForRebalance(trade: AutoTrade, fill: number, now: number): AutoTrade {
+  return trade.status === 'OPEN' ? closeTrade(trade, fill, now, 'REBALANCE') : trade;
 }
 
 export function computeAutoTradeStats(trades: AutoTrade[]): AutoTradeStats {

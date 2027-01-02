@@ -15,6 +15,23 @@ function movesAgainstBtc(coin: Kline[], btc: Kline[], { windowCandles, candleMs 
 }
 
 /**
+ * Lúc đông nhất có bao nhiêu đồng cùng giảm hơn BTC `minDrop`, xét trong nến cuối
+ * và `waitCandles` nến trước đó (khoảng một giờ).
+ */
+export function countFallingTogether(coins: Kline[][], btc: Kline[], rule: CrashBounceRule): number {
+  const falling = new Map<number, number>();
+  const last = btc[btc.length - 1]?.openTime ?? 0;
+  for (const coin of coins) {
+    movesAgainstBtc(coin, btc, rule).forEach((move, i) => {
+      const { openTime } = coin[i]!;
+      if (move == null || move > -rule.minDrop || openTime < last - rule.waitCandles * rule.candleMs) return;
+      falling.set(openTime, (falling.get(openTime) ?? 0) + 1);
+    });
+  }
+  return Math.max(0, ...falling.values());
+}
+
+/**
  * Bắt đáy tại nến cuối cùng của `coin` (đã đóng):
  * đồng vừa rơi mạnh hơn BTC ít nhất `minDrop` trong `windowCandles` nến, và đây là nến đầu tiên
  * kể từ đó đóng cửa trên đỉnh nến liền trước. Null là chưa có tín hiệu.

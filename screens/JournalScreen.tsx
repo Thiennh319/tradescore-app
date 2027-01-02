@@ -55,11 +55,12 @@ export function JournalScreen({
   const [fillEntry, setFillEntry] = useState<AiTradeJournalEntry | null>(null);
   const [cancelEntry, setCancelEntry] = useState<AiTradeJournalEntry | null>(null);
 
-  const symbols = useMemo(() => walletSymbols(walletId), [walletId]);
+  const allVisible = getVisibleAiJournal().filter((e) => belongsToWallet(e.id, walletId));
+  // Ví đổi danh sách mỗi tuần không có đồng cố định: lấy thêm các đồng đã có lệnh.
+  const symbols = [...new Set([...walletSymbols(walletId), ...allVisible.map((e) => e.symbol)])];
   // Đổi sang ví không có đồng đang lọc thì hiện lại tất cả.
   const symbolFilter = symbols.includes(pickedSymbol) ? pickedSymbol : 'ALL';
 
-  const allVisible = getVisibleAiJournal().filter((e) => belongsToWallet(e.id, walletId));
 
   const entries = useMemo(() => {
     let list = [...allVisible];

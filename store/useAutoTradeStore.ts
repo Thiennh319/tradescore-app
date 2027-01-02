@@ -9,7 +9,7 @@ const FIRST_WALLET_IDS = AUTO_WALLET_IDS.slice(0, 4);
 
 /**
  * Trạng thái đã lưu hoặc tải về; null nếu không đọc được.
- * Bản 2.0.5 chưa có ví 5: thêm ví trống, bốn ví kia giữ nguyên từng lệnh.
+ * Bản cũ chưa có ví 5, 6, 7: thêm ví trống, các ví kia giữ nguyên từng lệnh.
  */
 export function parseAutoTradeState(data: unknown): AutoTradeState | null {
   const s = data as AutoTradeState | null;

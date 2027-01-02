@@ -24,9 +24,11 @@ import {
   AUTO_TRADE_SYMBOLS,
   AUTO_RULES,
   CRASH_BOUNCE_SYMBOLS,
+  DAY_MS,
   HOUR_MS,
   MINUTE_MS,
   type AutoWalletId,
+  type TakerFlowRule,
   type WalletRule,
 } from './config';
 import {
@@ -35,6 +37,7 @@ import {
   applyPrice,
   blockStopped,
   canOpen,
+  closeForRebalance,
   closeForTrend,
   createAutoTradeState,
   isBeyondStop,
@@ -43,10 +46,12 @@ import {
   orderNotional,
   restingStopFill,
   slotKey,
+  walletCapital,
 } from './engine';
-import { FALLBACK_FILTERS, fundingEvents, orderQuantity, slippedExit } from './exchange';
+import { FALLBACK_FILTERS, fundingEvents, orderQuantity, smallestQuantity, slippedExit } from './exchange';
 import { applyManualStops, syncTradesToJournal } from './journalBridge';
 import { loadRuleSignal } from './signals';
+import { loadFlowMarket, pickFlow, weekStart, type FlowPick } from './takerFlow';
 import { isTradeAgainstTrend, lastClosedCandle, stopJournalOrdersAgainstTrend } from './trendStop';
 import type { AutoTrade, AutoTradeInputs, AutoTradeState, AutoWallet } from './types';
 
@@ -195,6 +200,35 @@ async function updateOpenTrade(open: AutoTrade, now: number, prices: StepPrices)
   return (await isTradeAgainstTrend(trade, now)) ? closeForTrend(next, fill, now) : next;
 }
 
+const isFlowTrade = (trade: AutoTrade): boolean => AUTO_RULES[trade.ruleId].kind === 'TAKER_FLOW';
+
+/** Đổi danh sách tuần có thể vào và đóng mười mấy lệnh một lúc: gộp thành một thông báo. */
+async function notifyRebalance(trades: AutoTrade[]): Promise<void> {
+  const [first] = trades;
+  if (!first) return;
+  const coins = (list: AutoTrade[]) => list.map((t) => t.symbol.replace('USDT', '')).join(', ');
+  const opened = trades.filter((t) => t.status === 'OPEN');
+  const closed = trades.filter((t) => t.status !== 'OPEN');
+  const pnl = closed.reduce((sum, t) => sum + (t.pnlUsdt ?? 0), 0);
+  const parts = [
+    { label: 'Mua', text: coins(opened.filter((t) => t.direction === 'LONG')) },
+    { label: 'Bán khống', text: coins(opened.filter((t) => t.direction === 'SHORT')) },
+    { label: 'Đóng', text: closed.length > 0 ? `${coins(closed)} (${pnl.toFixed(2)} USDT sau phí)` : '' },
+  ];
+  await presentLocalNotification({
+    title: `[Mô phỏng · ${AUTO_WALLETS[first.walletId].shortName}] Đổi danh sách tuần`,
+    body: parts.filter((p) => p.text).map((p) => `${p.label}: ${p.text}`).join(' · '),
+    channelId: PRICE_ALERT_CHANNEL_ID,
+    data: { type: 'auto-trade', id: first.id },
+  }).catch(() => false);
+}
+
+async function notifyTrades(changed: AutoTrade[]): Promise<void> {
+  const isRebalance = (t: AutoTrade) => isFlowTrade(t) && (t.status === 'OPEN' || t.exitReason === 'REBALANCE');
+  for (const trade of changed) if (!isRebalance(trade)) await notifyTrade(trade);
+  await notifyRebalance(changed.filter(isRebalance));
+}
+
 async function notifyTrade(trade: AutoTrade): Promise<void> {
   const coin = trade.symbol.replace('USDT', '');
   const opened = trade.status === 'OPEN';
@@ -230,13 +264,20 @@ async function updateOpenTrades(
 ): Promise<WalletStep> {
   const trades: AutoTrade[] = [];
   const changed: AutoTrade[] = [];
+  // Ví này giữ mười lệnh cùng lúc: kiểm tra song song để không làm trễ lượt chạy mỗi phút.
+  const flowUpdates = new Map(
+    wallet.trades
+      .filter((t) => t.status === 'OPEN' && isFlowTrade(t))
+      .map((t) => [t.id, updateOpenTrade(t, now, prices)]),
+  );
+  await Promise.allSettled(flowUpdates.values());
   for (const trade of wallet.trades) {
     if (trade.status !== 'OPEN') {
       trades.push(trade);
       continue;
     }
     try {
-      const updated = await updateOpenTrade(trade, now, prices);
+      const updated = await (flowUpdates.get(trade.id) ?? updateOpenTrade(trade, now, prices));
       if (updated.status !== 'OPEN') changed.push(updated);
       trades.push(updated);
     } catch (e) {
@@ -245,6 +286,14 @@ async function updateOpenTrades(
     }
   }
   return { wallet: blockStopped({ ...wallet, trades }, changed), changed };
+}
+
+/** Cỡ lệnh tính riêng cho từng đồng, thay cho tỷ lệ ký quỹ cố định của ví. */
+interface OrderSize {
+  notional: number;
+  /** Cỡ tính ra nhỏ hơn mức tối thiểu của sàn thì nâng lên mức tối thiểu, nhưng không quá số này. */
+  raiseUpTo: number;
+  filters: ExchangeFilters;
 }
 
 /** Lệnh mới theo tín hiệu, hoặc null nếu sàn sẽ từ chối vì nhỏ hơn mức tối thiểu. */
@@ -257,14 +306,19 @@ async function placeTrade(
   signal: { direction: TradeDirection; inputs: AutoTradeInputs },
   now: number,
   prices: StepPrices,
+  size?: OrderSize,
 ): Promise<AutoTrade | null> {
   const book = await prices.book(symbol);
   if (book.fromCache) throw new Error('chưa lấy được giá mua/bán hiện tại');
   const price = signal.direction === 'LONG' ? book.askPrice : book.bidPrice;
-  const filters = await loadFilters(symbol, now);
+  const filters = size?.filters ?? (await loadFilters(symbol, now));
   if (!filters) throw new Error('chưa lấy được quy định cỡ lệnh của sàn');
   if (!(price > 0)) return null;
-  const quantity = orderQuantity(orderNotional(wallet, marginRatio, leverage), price, filters);
+  let quantity = orderQuantity(size?.notional ?? orderNotional(wallet, marginRatio, leverage), price, filters);
+  if (quantity == null && size) {
+    const smallest = smallestQuantity(price, filters);
+    if (smallest * price <= size.raiseUpTo) quantity = smallest;
+  }
   if (quantity == null) return null;
   return openTrade({
     walletId,
@@ -332,6 +386,95 @@ async function enterNewTrades(
   return { wallet, changed };
 }
 
+/** Đóng lệnh của đồng ra khỏi danh sách; đồng đã bị gỡ khỏi sàn thì chốt ở giá cuối cùng. */
+async function closeDropped(
+  trade: AutoTrade,
+  isListed: boolean,
+  now: number,
+  prices: StepPrices,
+): Promise<AutoTrade> {
+  if (!isListed) return closeForRebalance(trade, trade.lastPrice ?? trade.entryPrice, now);
+  const ticker = await prices.ticker(trade.symbol);
+  if (ticker.fromCache) throw new Error('chưa lấy được giá hiện tại');
+  return closeForRebalance(trade, await exitFill(trade, ticker.price, prices), now);
+}
+
+/** Mỗi sáng thứ Hai: đóng lệnh ngoài danh sách mới trước, rồi mở lệnh còn thiếu. */
+async function rebalanceFlow(
+  walletId: AutoWalletId,
+  walletRule: WalletRule,
+  rule: TakerFlowRule,
+  start: AutoWallet,
+  now: number,
+  prices: StepPrices,
+  fail: ReportError,
+): Promise<WalletStep> {
+  const monday = weekStart(now);
+  const candle = monday - DAY_MS;
+  const doneSlot = slotKey(rule.id, '*');
+  const changed: AutoTrade[] = [];
+  let wallet = start;
+  if (now - monday > rule.entryWindowMs || (wallet.processed[doneSlot] ?? 0) >= candle) return { wallet, changed };
+
+  let picks: FlowPick[];
+  let filters: Awaited<ReturnType<typeof loadFlowMarket>>['filters'];
+  try {
+    const market = await loadFlowMarket(rule, candle);
+    filters = market.filters;
+    const average = (walletCapital(wallet) * rule.grossExposure) / (2 * rule.perSide);
+    picks = pickFlow(market.coins, filters, average, rule);
+  } catch (e) {
+    fail(walletRule.rule.shortName, e);
+    return { wallet, changed };
+  }
+
+  let complete = true;
+  const retry: ReportError = (symbol, e) => {
+    complete = false;
+    fail(symbol, e);
+  };
+  const isPicked = (t: AutoTrade) => picks.some((p) => p.symbol === t.symbol && p.direction === t.direction);
+  // Chưa đủ đồng để lập danh sách thì giữ nguyên các lệnh đang có.
+  for (const trade of picks.length > 0 ? wallet.trades : []) {
+    if (trade.status !== 'OPEN' || trade.ruleId !== rule.id || trade.entryTime >= monday || isPicked(trade)) continue;
+    try {
+      const closed = await closeDropped(trade, filters[trade.symbol] != null, now, prices);
+      wallet = { ...wallet, trades: wallet.trades.map((t) => (t === trade ? closed : t)) };
+      changed.push(closed);
+    } catch (e) {
+      retry(trade.symbol, e);
+    }
+  }
+
+  const sideValue = (walletCapital(wallet) * rule.grossExposure) / 2;
+  const averageOrder = sideValue / rule.perSide;
+  for (const { symbol, direction, flow, share } of picks) {
+    const slot = slotKey(rule.id, symbol);
+    if ((wallet.processed[slot] ?? 0) >= candle || !canOpen(wallet.trades, rule.id, symbol, direction)) continue;
+    try {
+      const affordable = orderNotional(wallet, 1, walletRule.leverage);
+      const size: OrderSize = {
+        notional: Math.min(sideValue * share, affordable),
+        raiseUpTo: Math.min(averageOrder, affordable),
+        filters: filters[symbol]!,
+      };
+      const trade = await placeTrade(
+        walletId, walletRule, wallet, symbol, candle, { direction, inputs: { flow } }, now, prices, size,
+      );
+      if (trade) changed.push(trade);
+      wallet = {
+        ...wallet,
+        trades: trade ? addTrade(wallet.trades, trade) : wallet.trades,
+        processed: { ...wallet.processed, [slot]: candle },
+      };
+    } catch (e) {
+      retry(symbol, e);
+    }
+  }
+  // Xong cả danh sách: chỉ cần nhớ tuần này, không giữ từng đồng của các tuần cũ.
+  return { wallet: complete ? { ...wallet, processed: { [doneSlot]: candle } } : wallet, changed };
+}
+
 function newlyMissedHours(before: AutoWallet, after: AutoWallet): number {
   const slot = slotKey('A', AUTO_TRADE_BTC);
   const [from, to] = [before.processed[slot], after.processed[slot]];
@@ -359,7 +502,11 @@ export async function stepAutoTrade(
     let step = await updateOpenTrades(wallets[id], now, prices, fail);
     changed.push(...step.changed);
     for (const walletRule of rules) {
-      step = await enterNewTrades(id, walletRule, step.wallet, now, prices, fail);
+      const { rule } = walletRule;
+      step =
+        rule.kind === 'TAKER_FLOW'
+          ? await rebalanceFlow(id, walletRule, rule, step.wallet, now, prices, fail)
+          : await enterNewTrades(id, walletRule, step.wallet, now, prices, fail);
       changed.push(...step.changed);
     }
     wallets[id] = step.wallet;
@@ -411,7 +558,7 @@ export async function runAutoTrade(): Promise<void> {
     // Lưu trước rồi mới ghi nhật ký: nếu app bị tắt giữa chừng, lượt sau ghi bù phần thiếu.
     await reportStorageError(() => store.save(state));
     await reportStorageError(() => syncTradesToJournal(state));
-    for (const trade of changed) await notifyTrade(trade);
+    await notifyTrades(changed);
     const { syncOnAction } = await import('../driveSyncService');
     await syncOnAction('AUTO_TRADE_UPDATED');
   } finally {

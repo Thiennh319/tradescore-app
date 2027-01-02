@@ -38,6 +38,9 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
   const positions = walletPositions(wallet);
   const sizes = rules
     .map(({ rule, marginRatio, leverage }) => {
+      if (rule.kind === 'TAKER_FLOW') {
+        return `trung bình ${marginRatio * 100}% vốn, ${rule.perSide} lệnh mua và ${rule.perSide} lệnh bán khống, đòn bẩy ${leverage}x`;
+      }
       const size = `${marginRatio * 100}% vốn, đòn bẩy ${leverage}x`;
       return rules.length > 1 ? `${rule.shortName} ${size}` : size;
     })

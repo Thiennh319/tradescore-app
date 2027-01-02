@@ -2,7 +2,7 @@ import type { TradeDirection } from '../../constants/scoring';
 import { useTradeStore } from '../../store/useTradeStore';
 import { fetchKlines, fetchTickerPrice, type Kline } from '../binanceApi';
 import { AUTO_RULES, AUTO_TRADE_BTC, AUTO_TRADE_CONFIG as C, DAY_MS, HOUR_MS, type CrashBounceRule } from './config';
-import { findBounce } from './crashBounce';
+import { countFallingTogether, findBounce } from './crashBounce';
 import { computeSnapshot, computeTrendSnapshot, isAgainstTrend, trendSide } from './strategy';
 import type { AutoTrade, BounceSnapshot, StrategySnapshot, TrendSnapshot } from './types';
 
@@ -80,7 +80,14 @@ export async function loadBounce(
     loadCandles(symbol, candle),
     loadCandles(AUTO_TRADE_BTC, candle),
   ]);
-  return coin && btc ? findBounce(coin, btc, rule) : undefined;
+  if (!coin || !btc) return undefined;
+  const bounce = findBounce(coin, btc, rule);
+  if (!bounce || rule.minFalling <= 1) return bounce;
+  const loaded = await Promise.allSettled(rule.symbols.map((s) => loadCandles(s, candle)));
+  const coins = loaded.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+  if (countFallingTogether(coins, btc, rule) >= rule.minFalling) return bounce;
+  // Thiếu nến của đồng khác thì chưa kết luận được là rơi một mình.
+  return coins.length === rule.symbols.length ? null : undefined;
 }
 
 export function clearSnapshotCache(): void {
@@ -104,8 +111,8 @@ export async function isOrderAgainstTrend(
 /** Xu hướng đã ngược lệnh theo đúng khung của quy tắc tạo ra nó. */
 export async function isTradeAgainstTrend(trade: AutoTrade, now: number): Promise<boolean> {
   const { kind } = AUTO_RULES[trade.ruleId];
-  // Bắt đáy vốn là đi ngược xu hướng: chỉ thoát theo TP, SL và thời gian.
-  if (kind === 'CRASH_BOUNCE') return false;
+  // Bắt đáy vốn là đi ngược xu hướng: chỉ thoát theo TP, SL và thời gian. Mua chủ động thoát khi đổi danh sách tuần.
+  if (kind === 'CRASH_BOUNCE' || kind === 'TAKER_FLOW') return false;
   if (kind === 'PULLBACK') {
     return isOrderAgainstTrend(trade.symbol, trade.direction, now);
   }

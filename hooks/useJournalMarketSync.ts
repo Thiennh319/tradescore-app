@@ -27,6 +27,7 @@ import { useTradeStore } from '../store/useTradeStore';
 function autoExitLabel(tradeId: string): string {
   const kind = autoRuleOfTrade(tradeId)?.kind;
   if (kind === 'CRASH_BOUNCE') return 'Tự động, TP và SL cố định, giữ tối đa 4 giờ';
+  if (kind === 'TAKER_FLOW') return 'Tự động, đổi danh sách mỗi tuần, không đặt SL và TP';
   return kind === 'TREND_4H'
     ? 'Tự động, SL dời về hòa vốn khi lãi đủ xa, thoát khi xu hướng 4H đổi'
     : 'Tự động, SL chạy theo giá';

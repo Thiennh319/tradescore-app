@@ -2,7 +2,7 @@ import type { TradeDirection } from '../../constants/scoring';
 import type { AutoRuleId, AutoWalletId } from './config';
 
 export type AutoTradeStatus = 'OPEN' | 'WIN' | 'LOSS';
-export type AutoTradeExitReason = 'SL' | 'TP' | 'TIME' | 'TREND' | 'MANUAL' | 'LIQ';
+export type AutoTradeExitReason = 'SL' | 'TP' | 'TIME' | 'TREND' | 'MANUAL' | 'LIQ' | 'REBALANCE';
 
 /** Chỉ báo của một đồng tại nến tạo tín hiệu. */
 export interface StrategySnapshot {
@@ -36,10 +36,26 @@ export interface BounceSnapshot {
   bottom: number;
 }
 
+/** Vì sao một đồng nằm trong danh sách tuần của quy tắc mua chủ động. */
+export interface FlowSnapshot {
+  close: number;
+  /** Phần giá trị giao dịch 7 ngày do người mua chủ động khớp: 0,5 là cân bằng. */
+  buyShare: number;
+  /** Cùng tỷ lệ đó, tính trên từng khung ngày của quy tắc (ngắn trước). */
+  buyShares: number[];
+  /** Giá thay đổi trong tuần vừa qua; 0.1 là tăng 10%. */
+  recentChange: number;
+  /** Độ lệch chuẩn lãi/lỗ mỗi ngày trong 30 ngày. */
+  volatility: number;
+  /** Giá trị giao dịch mỗi ngày (trung vị 30 ngày), USDT. */
+  dailyVolume: number;
+}
+
 export type AutoTradeInputs =
   | { coin: StrategySnapshot; btc: StrategySnapshot }
   | { trend: TrendSnapshot }
-  | { bounce: BounceSnapshot };
+  | { bounce: BounceSnapshot }
+  | { flow: FlowSnapshot };
 
 /** Một kỳ thanh toán funding trong lúc giữ lệnh; amount dương là được nhận. */
 export interface FundingEvent {

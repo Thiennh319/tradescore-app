@@ -57,6 +57,11 @@ export function orderQuantity(notional: number, price: number, f: ExchangeFilter
   return qty >= f.minQty && qty * price >= f.minNotional ? qty : null;
 }
 
+/** Số lượng nhỏ nhất sàn nhận ở giá này. */
+export function smallestQuantity(price: number, f: ExchangeFilters): number {
+  return Math.max(f.minQty, toStep(f.minNotional / price, f.stepSize, Math.ceil));
+}
+
 /** Khớp thị trường khi đóng lệnh mà không biết giá mua/bán: xấu hơn giá tham chiếu một chút. */
 export function slippedExit(direction: TradeDirection, price: number): number {
   return price * (1 - sign(direction) * ASSUMED_SLIPPAGE);

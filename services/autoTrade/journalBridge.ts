@@ -20,6 +20,7 @@ function closeReason(trade: AutoTrade): string | undefined {
   if (trade.exitReason === 'TIME') return `Tự động: hết ${(trade.maxHoldMs ?? 0) / HOUR_MS} giờ`;
   if (trade.exitReason === 'TP') return 'Tự động: chạm TP';
   if (trade.exitReason === 'LIQ') return 'Tự động: bị thanh lý, mất hết ký quỹ của lệnh';
+  if (trade.exitReason === 'REBALANCE') return 'Tự động: không còn trong danh sách tuần mới';
   if (trade.exitReason === 'TREND') {
     return AUTO_RULES[trade.ruleId].kind === 'TREND_4H' ? TREND_4H_EXIT_REASON : TREND_STOP_REASON;
   }
@@ -39,6 +40,10 @@ function openReason(trade: AutoTrade): string {
   if ('bounce' in trade.inputs) {
     const { drop } = trade.inputs.bounce;
     return `Tự động: giảm hơn BTC ${(-drop * 100).toFixed(1)}% trong 30 phút rồi quay đầu (${trade.strategyId})`;
+  }
+  if ('flow' in trade.inputs) {
+    const share = (trade.inputs.flow.buyShare * 100).toFixed(1);
+    return `Tự động: phần mua chủ động 7 ngày là ${share}%, thuộc nhóm ${long ? 'cao' : 'thấp'} nhất (${trade.strategyId})`;
   }
   if (!('coin' in trade.inputs)) {
     return `Tự động: EMA50 ${long ? 'trên' : 'dưới'} EMA200 khung 4 giờ, xu hướng ${side} (${trade.strategyId})`;

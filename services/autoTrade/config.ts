@@ -45,7 +45,7 @@ export const MINUTE_MS = 60_000;
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 
-export const AUTO_RULE_IDS = ['A', 'B', 'C', 'D'] as const;
+export const AUTO_RULE_IDS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 export type AutoRuleId = (typeof AUTO_RULE_IDS)[number];
 
 interface AutoRuleBase {
@@ -99,9 +99,53 @@ export interface CrashBounceRule extends AutoRuleBase {
   maxHoldMs: number;
   /** Số lệnh mở cùng lúc. */
   maxOpen: number;
+  /** Chỉ mua khi có lúc ít nhất bấy nhiêu đồng trong danh sách cùng giảm `minDrop`; 1 là không lọc. */
+  minFalling: number;
 }
 
-export type AutoRule = PullbackRule | TrendRule | CrashBounceRule;
+/**
+ * Mỗi tuần một lần: mua các đồng được mua chủ động nhiều nhất, bán khống các đồng ít nhất.
+ * Đồng nào vẫn còn trong danh sách tuần sau thì giữ nguyên lệnh.
+ */
+export interface TakerFlowRule extends AutoRuleBase {
+  kind: 'TAKER_FLOW';
+  /** Chỉ xét bấy nhiêu đồng có giá trị giao dịch lớn nhất. */
+  topCoins: number;
+  /** Số đồng mua, và cũng là số đồng bán khống. */
+  perSide: number;
+  /** Tổng giá trị lệnh so với vốn, chia đều cho hai chiều. */
+  grossExposure: number;
+  flowDays: readonly number[];
+  /** Không mua đồng đã tăng, không bán khống đồng đã giảm quá mức này trong `chaseDays` ngày. */
+  maxChase: number;
+  chaseDays: number;
+  volumeDays: number;
+  volatilityDays: number;
+  minListedDays: number;
+  /** Giá trị giao dịch mỗi ngày (trung vị), USDT. */
+  minDailyVolume: number;
+  /** Đồng dao động ít hơn mức này mỗi ngày là đồng neo giá. */
+  minVolatility: number;
+  /** Không để đồng quá êm nhận cỡ lệnh quá lớn. */
+  volatilityFloor: number;
+  /** Điện thoại tắt lúc đổi danh sách thì vẫn đổi bù trong khoảng này. */
+  entryWindowMs: number;
+}
+
+export type AutoRule = PullbackRule | TrendRule | CrashBounceRule | TakerFlowRule;
+
+const CRASH_BOUNCE: Omit<CrashBounceRule, keyof AutoRuleBase | 'minFalling'> = {
+  kind: 'CRASH_BOUNCE',
+  windowCandles: 6,
+  minDrop: 0.06,
+  quietCandles: 48,
+  waitCandles: 12,
+  stopBelowBottom: 0.1,
+  minStop: 0.002,
+  takeProfitOfFall: 0.3,
+  maxHoldMs: 4 * HOUR_MS,
+  maxOpen: 5,
+};
 
 export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
   A: {
@@ -141,26 +185,51 @@ export const AUTO_RULES: Record<AutoRuleId, AutoRule> = {
     breakEvenCost: 0.0014,
   },
   D: {
+    ...CRASH_BOUNCE,
     id: 'D',
-    kind: 'CRASH_BOUNCE',
     strategyId: 'CRASH_BOUNCE_5M_V41',
     name: 'V4.1 bắt đáy',
     shortName: 'V4.1',
     candleMs: 5 * MINUTE_MS,
     symbols: CRASH_BOUNCE_SYMBOLS,
-    windowCandles: 6,
-    minDrop: 0.06,
-    quietCandles: 48,
-    waitCandles: 12,
-    stopBelowBottom: 0.1,
-    minStop: 0.002,
-    takeProfitOfFall: 0.3,
-    maxHoldMs: 4 * HOUR_MS,
-    maxOpen: 5,
+    minFalling: 1,
+  },
+  E: {
+    ...CRASH_BOUNCE,
+    id: 'E',
+    strategyId: 'CRASH_BOUNCE_5M_MARKET_V1',
+    name: 'Bắt đáy khi cả chợ rơi',
+    shortName: 'Cả chợ rơi',
+    candleMs: 5 * MINUTE_MS,
+    symbols: CRASH_BOUNCE_SYMBOLS,
+    minFalling: 2,
+  },
+  F: {
+    id: 'F',
+    kind: 'TAKER_FLOW',
+    strategyId: 'TAKER_FLOW_WEEKLY_V2',
+    name: 'Mua chủ động theo tuần',
+    shortName: 'Mua chủ động',
+    candleMs: DAY_MS,
+    // Danh sách đồng đổi mỗi tuần theo giá trị giao dịch, không cố định.
+    symbols: [],
+    topCoins: 30,
+    perSide: 5,
+    grossExposure: 1,
+    flowDays: [7, 14, 30],
+    maxChase: 0.6,
+    chaseDays: 7,
+    volumeDays: 30,
+    volatilityDays: 30,
+    minListedDays: 60,
+    minDailyVolume: 5_000_000,
+    minVolatility: 0.005,
+    volatilityFloor: 0.02,
+    entryWindowMs: DAY_MS,
   },
 };
 
-export const AUTO_WALLET_IDS = ['1', '2', '3', '4', '5'] as const;
+export const AUTO_WALLET_IDS = ['1', '2', '3', '4', '5', '6', '7'] as const;
 export type AutoWalletId = (typeof AUTO_WALLET_IDS)[number];
 
 /** Một quy tắc chạy trong ví; ký quỹ mỗi lệnh tính theo vốn đã chốt của ví lúc vào. */
@@ -212,6 +281,19 @@ export const AUTO_WALLETS: Record<AutoWalletId, AutoWalletConfig> = {
     shortName: 'V4.1 bắt đáy',
     rules: [{ rule: AUTO_RULES.D, marginRatio: 0.1, leverage: 5 }],
   },
+  6: {
+    id: '6',
+    name: 'Ví 6: Bắt đáy khi cả chợ rơi',
+    shortName: 'Cả chợ rơi',
+    rules: [{ rule: AUTO_RULES.E, marginRatio: 0.1, leverage: 5 }],
+  },
+  7: {
+    id: '7',
+    name: 'Ví 7: Mua chủ động theo tuần',
+    shortName: 'Mua chủ động',
+    // Ký quỹ trung bình mỗi lệnh: tổng lệnh 1 lần vốn, 10 lệnh, đòn bẩy 2x.
+    rules: [{ rule: AUTO_RULES.F, marginRatio: 0.05, leverage: 2 }],
+  },
 };
 
 export const AUTO_WALLET_LIST: readonly AutoWalletConfig[] = AUTO_WALLET_IDS.map((id) => AUTO_WALLETS[id]);
@@ -256,7 +338,7 @@ export const walletSymbols = (walletId: AutoWalletId): string[] => [
 export function parseAutoTradeId(
   tradeId: string,
 ): { walletId: AutoWalletId; ruleId: AutoRuleId } | null {
-  const m = /^auto_([1-5])([A-D])_/.exec(tradeId);
+  const m = /^auto_([1-7])([A-F])_/.exec(tradeId);
   return m && { walletId: m[1] as AutoWalletId, ruleId: m[2] as AutoRuleId };
 }
 

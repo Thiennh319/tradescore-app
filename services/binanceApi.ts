@@ -1086,16 +1086,31 @@ export interface ExchangeFilters {
   minNotional: number;
 }
 
+interface ExchangeSymbol {
+  symbol: string;
+  status?: string;
+  contractType?: string;
+  quoteAsset?: string;
+  underlyingType?: string;
+  filters: ({ filterType: string } & Record<string, string>)[];
+}
+
+/** Hợp đồng vĩnh cửu USDT của tiền mã hóa đang giao dịch; không gồm cổ phiếu, hàng hóa, chỉ số. */
+const isCoinPerpetual = (s: ExchangeSymbol): boolean =>
+  s.status === 'TRADING' &&
+  s.contractType === 'PERPETUAL' &&
+  s.quoteAsset === 'USDT' &&
+  s.underlyingType === 'COIN';
+
 function parseExchangeFilters(
   json: unknown,
-  symbols: readonly string[],
+  isWanted: (symbol: ExchangeSymbol) => boolean,
 ): Record<string, ExchangeFilters> {
-  const info = json as {
-    symbols: { symbol: string; filters: ({ filterType: string } & Record<string, string>)[] }[];
-  };
+  const info = json as { symbols: ExchangeSymbol[] };
   const out: Record<string, ExchangeFilters> = {};
-  for (const { symbol, filters } of info.symbols) {
-    if (!symbols.includes(symbol)) continue;
+  for (const item of info.symbols) {
+    if (!isWanted(item)) continue;
+    const { symbol, filters } = item;
     const by = Object.fromEntries(filters.map((f) => [f.filterType, f]));
     const parsed: ExchangeFilters = {
       tickSize: Number(by.PRICE_FILTER?.tickSize),
@@ -1112,10 +1127,43 @@ export async function fetchExchangeFilters(
   symbols: readonly string[],
 ): Promise<Record<string, ExchangeFilters>> {
   const { payload } = await binanceGet('/fapi/v1/exchangeInfo', {}, 'exchangeFilters', (json) =>
-    parseExchangeFilters(json, symbols),
+    parseExchangeFilters(json, ({ symbol }) => symbols.includes(symbol)),
   );
   return payload;
 }
+
+/** Tải mới hoặc báo lỗi, không đọc và không ghi bản lưu trong máy. */
+function fetchFresh<T>(
+  path: string,
+  params: Record<string, string | number>,
+  parse: (json: unknown) => T,
+): Promise<T> {
+  return withBinanceConcurrency(async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(buildUrl(path, params), {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        await applyBinanceHttpFailure(response.clone());
+        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      }
+      return parse(await response.json());
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
+/** Quy định đặt lệnh của mọi đồng mã hóa đang giao dịch trên Binance Futures. */
+export const fetchCoinPerpetuals = (): Promise<Record<string, ExchangeFilters>> =>
+  fetchFresh('/fapi/v1/exchangeInfo', {}, (json) => parseExchangeFilters(json, isCoinPerpetual));
+
+/** Nến ngày đã đóng, dùng khi quét cả sàn một lần mỗi tuần. */
+export const fetchDailyKlines = (symbol: TradeSymbol, limit: number): Promise<Kline[]> =>
+  fetchFresh('/fapi/v1/klines', { symbol, interval: '1d', limit }, (json) => dropUnclosedCandle(parseKlines(json)));
 
 export async function fetchFundingRateHistoryResult(
   symbol: TradeSymbol,
