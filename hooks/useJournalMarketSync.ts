@@ -20,7 +20,7 @@ import {
 } from '../utils/journalRecommendationDisplay';
 import { autoRuleOfTrade } from '../services/autoTrade/config';
 import { withOpenTradePrices } from '../services/autoTrade/walletView';
-import { useAutoTradeStore } from '../store/useAutoTradeStore';
+import { findAutoTrade, useAutoTradeStore } from '../store/useAutoTradeStore';
 import { getEsmSnapshotForSymbol } from '../store/esmBridgeTypes';
 import { useTradeStore } from '../store/useTradeStore';
 
@@ -136,10 +136,11 @@ export function useJournalMarketSync(input: {
     for (const entry of entries) {
       if (entry.outcome.status !== 'OPEN') continue;
       const mark = resolveJournalMarketPrice(entry, markBySymbol);
-      map[entry.id] = buildOpenPnlBreakdownDisplay(entry, mark, leverage);
+      // Ví 7 dùng đòn bẩy 2x: lấy đòn bẩy của chính lệnh, không lấy số trong Cài đặt.
+      map[entry.id] = buildOpenPnlBreakdownDisplay(entry, mark, findAutoTrade(entry.id)?.leverage ?? leverage);
     }
     return map;
-  }, [entries, markBySymbol, leverage, scanGeneration, signalRows, v41Rows]);
+  }, [entries, markBySymbol, leverage, auto, scanGeneration, signalRows, v41Rows]);
 
   const unrealizedById = useMemo(() => {
     const map: Record<string, number | null> = {};

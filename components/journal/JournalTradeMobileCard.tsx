@@ -14,6 +14,7 @@ import {
 } from '../../services/journalService';
 import { autoSourceLabel } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { openPnlPercent } from '../../utils/journalUnrealizedDisplay';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import {
   resolveJournalActiveTradeRecommendation,
@@ -100,6 +101,7 @@ export function JournalTradeMobileCard({
         ? formatUsdPrice(sym, entry.outcome.exitPrice)
         : '—';
   const pnl = isOpen ? unrealizedPnl : entry.outcome.pnlUSDT;
+  const pnlPercent = openPnlPercent(entry, pnl);
   const totalPnl = showPartialPnl ? pnlBreakdown?.totalPnl : pnl;
   const pnlColor =
     totalPnl == null ? COLORS.textMuted : totalPnl >= 0 ? COLORS.bullish : COLORS.bearish;
@@ -180,7 +182,7 @@ export function JournalTradeMobileCard({
               {!isOpen && !isPending && entry.outcome.pnlPct != null
                 ? ` (${formatSignedPercent(entry.outcome.pnlPct)})`
                 : ''}
-              {isOpen && pnl != null ? ` (${vi.journal.pnlBeforeFees})` : ''}
+              {pnlPercent != null ? ` (${formatSignedPercent(pnlPercent)}), ${vi.journal.pnlBeforeFees}` : ''}
             </Text>
           )}
         </View>

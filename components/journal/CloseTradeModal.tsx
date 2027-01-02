@@ -25,6 +25,7 @@ import {
   followedAdvisorFromManualReason,
   MANUAL_EXIT_REASON_OPTIONS,
 } from '../../services/positionAdvisorExitTracking';
+import { useAutoTradeById } from '../../store/useAutoTradeStore';
 import { useTradeStore } from '../../store/useTradeStore';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import { formatUsdPrice } from '../../utils/formatPrice';
@@ -69,7 +70,8 @@ export function CloseTradeModal({
   const scoringResultV4 = useTradeStore((s) => s.scoringResultV4);
   const scoringResultV3 = useTradeStore((s) => s.scoringResultV3);
   const lockedPlan = useTradeStore((s) => s.lockedPlan);
-  const leverage = useTradeStore((s) => s.settings.leverage) ?? 5;
+  const settingsLeverage = useTradeStore((s) => s.settings.leverage) ?? 5;
+  const leverage = useAutoTradeById(entry?.id)?.leverage ?? settingsLeverage;
 
   const advisorContext = useMemo(() => {
     if (!entry || !visible) return null;

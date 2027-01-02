@@ -14,8 +14,11 @@ import {
   type WalletRule,
 } from '../../services/autoTrade/config';
 import { weekStart } from '../../services/autoTrade/takerFlow';
+import { runningPnl, type OpenPnl } from '../../services/autoTrade/walletView';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
+import { pnlColor } from '../wallets/WalletSummaryCard';
 
 const webPointer = Platform.OS === 'web' ? ({ cursor: 'pointer' } as const) : {};
 const STALE_RUN_MS = 15 * 60_000;
@@ -37,7 +40,7 @@ function clock(ms: number): string {
   });
 }
 
-function PairCard({ row, price }: { row: AutoRuleRow; price?: number }) {
+function PairCard({ row, price, pnl }: { row: AutoRuleRow; price?: number; pnl: OpenPnl | null }) {
   const status = STATUS[row.status];
   return (
     <View style={[styles.card, { borderLeftColor: status.color }]}>
@@ -59,6 +62,14 @@ function PairCard({ row, price }: { row: AutoRuleRow; price?: number }) {
         <Text style={styles.note}>{row.note}</Text>
         <Text style={styles.price}>{formatUsdPrice(row.symbol, price ?? row.close)}</Text>
       </View>
+      {pnl ? (
+        <View style={styles.rowBetween}>
+          <Text style={styles.checkLabel}>Lãi/lỗ (chưa trừ phí)</Text>
+          <Text style={[styles.pnl, { color: pnlColor(pnl.usdt) }]}>
+            {formatSignedUsdt(pnl.usdt)} ({formatSignedPercent(pnl.percent)})
+          </Text>
+        </View>
+      ) : null}
       {row.checks.map((check) => (
         <View key={check.label} style={styles.rowBetween}>
           <Text style={styles.checkLabel}>
@@ -144,6 +155,7 @@ interface AutoRuleBoardProps {
 export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBoardProps) {
   const rule = walletRule.rule as Exclude<AutoRule, TakerFlowRule>;
   const { rows, candle, loading, refresh, lastRunAt, lastError } = useAutoRuleBoard(walletId, walletRule);
+  const wallet = useAutoTradeStore((s) => s.state?.wallets[walletId]);
   const [onlyReady, setOnlyReady] = useState(false);
 
   const ready = rows.filter((r) => r.status === 'READY');
@@ -213,7 +225,12 @@ export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBo
       ) : null}
       <View style={styles.grid}>
         {shown.map((row) => (
-          <PairCard key={row.symbol} row={row} price={markBySymbol[row.symbol]} />
+          <PairCard
+            key={row.symbol}
+            row={row}
+            price={markBySymbol[row.symbol]}
+            pnl={wallet ? runningPnl(wallet, rule.id, row.symbol, markBySymbol) : null}
+          />
         ))}
       </View>
     </View>
@@ -283,6 +300,7 @@ const styles = StyleSheet.create({
   },
   note: { flex: 1, fontSize: 12, color: COLORS.textPrimary },
   price: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
+  pnl: { fontSize: 14, fontWeight: '800' },
   checkLabel: { fontSize: 12, color: COLORS.textSecondary },
   checkValue: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
   checkOk: { color: COLORS.bullish },

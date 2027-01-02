@@ -35,7 +35,7 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
   const wallet = useAutoTradeStore((s) => s.state?.wallets[walletId]) ?? createWallet();
   const { name, rules } = AUTO_WALLETS[walletId];
   const s = summarizeWallet(wallet, Date.now(), markBySymbol);
-  const positions = walletPositions(wallet);
+  const positions = walletPositions(wallet, markBySymbol);
   const sizes = rules
     .map(({ rule, marginRatio, addMarginRatio, leverage }) => {
       if (rule.kind === 'TAKER_FLOW') {
@@ -64,7 +64,11 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
         />
         <Stat
           label={`${s.openCount} lệnh đang mở, nếu đóng ngay (đã trừ phí)`}
-          value={formatSignedUsdt(s.openPnl)}
+          value={
+            s.openCount > 0
+              ? `${formatSignedUsdt(s.openPnl)} (${formatSignedPercent(percentOf(s.openPnl, s.openMargin))})`
+              : formatSignedUsdt(s.openPnl)
+          }
           color={pnlColor(s.openPnl)}
         />
       </View>
@@ -75,7 +79,10 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
         <Text key={`${p.symbol}-${p.direction}`} style={styles.meta}>
           Vị thế {p.direction} {p.symbol.replace('USDT', '')}: giá vào {formatUsdPrice(p.symbol, p.entryPrice)}, thanh lý
           ở {formatUsdPrice(p.symbol, p.liquidationPrice)}
-          {p.orderCount > 1 ? ` (gộp ${p.orderCount} lệnh)` : ''}
+          {p.orderCount > 1 ? ` (gộp ${p.orderCount} lệnh)` : ''}, lãi/lỗ{' '}
+          <Text style={{ color: pnlColor(p.pnl.usdt) }}>
+            {formatSignedUsdt(p.pnl.usdt)} ({formatSignedPercent(p.pnl.percent)})
+          </Text>
         </Text>
       ))}
     </View>

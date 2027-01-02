@@ -15,6 +15,7 @@ import {
 } from '../../services/journalService';
 import { autoSourceLabel } from '../../services/autoTrade/config';
 import { formatUsdPrice } from '../../utils/formatPrice';
+import { openPnlPercent } from '../../utils/journalUnrealizedDisplay';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
 import { resolveJournalLiveMark } from '../../hooks/useJournalMarketSync';
 import {
@@ -228,6 +229,7 @@ function JournalTradeRow({
         : '—';
 
   const pnl = isOpen ? unrealizedPnl : entry.outcome.pnlUSDT;
+  const pnlPercent = openPnlPercent(entry, pnl);
   const totalPnl = showPartialPnl ? pnlBreakdown?.totalPnl : pnl;
   const pnlColor =
     totalPnl == null ? COLORS.textMuted : totalPnl >= 0 ? COLORS.bullish : COLORS.bearish;
@@ -323,8 +325,11 @@ function JournalTradeRow({
             <Text style={[styles.pnlCell, { color: pnlColor }]} numberOfLines={1}>
               {pnl != null ? formatSignedUsdt(pnl) : '—'}
             </Text>
-            {isOpen && pnl != null ? (
-              <Text style={styles.pnlNote}>{vi.journal.pnlBeforeFees}</Text>
+            {pnlPercent != null ? (
+              <>
+                <Text style={[styles.pnlPctCell, { color: pnlColor }]}>{formatSignedPercent(pnlPercent)}</Text>
+                <Text style={styles.pnlNote}>{vi.journal.pnlBeforeFees}</Text>
+              </>
             ) : null}
             {!isOpen && !isPending && entry.outcome.pnlPct != null ? (
               <Text style={[styles.pnlPctCell, { color: pnlColor }]}>
@@ -658,7 +663,7 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   pnlPctCell: {
-    fontSize: 9,
+    fontSize: 11,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },

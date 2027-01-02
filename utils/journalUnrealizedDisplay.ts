@@ -59,3 +59,10 @@ export function buildOpenPnlBreakdownDisplay(
     totalPnl,
   };
 }
+
+/** % lãi/lỗ của lệnh đang chạy trên ký quỹ, như ROI của Binance; null nếu chưa có giá. */
+export function openPnlPercent(entry: AiTradeJournalEntry, pnlUsdt: number | null | undefined): number | null {
+  const margin = entry.plan.sizeActual;
+  if (entry.outcome.status !== 'OPEN' || pnlUsdt == null || !(margin > 0)) return null;
+  return (pnlUsdt / margin) * 100;
+}
