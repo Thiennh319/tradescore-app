@@ -5,6 +5,8 @@ export const SESSION_CHANNEL_ID = 'tradescore-session';
 export const PRICE_ALERT_CHANNEL_ID = 'tradescore-price-alert';
 export const WHALE_RADAR_CHANNEL_ID = 'tradescore-whale-radar';
 export const POSITION_ADVISOR_CHANNEL_ID = 'position-alerts';
+/** Trùng với AppStoppedBootReceiver.kt: hai bên ghi đè lên cùng một thông báo. */
+export const APP_STOPPED_CHANNEL_ID = 'tradescore-app-stopped';
 
 let handlerInstalled = false;
 
@@ -42,6 +44,12 @@ export async function ensureAndroidChannels(): Promise<void> {
     lightColor: '#F0B90B',
     sound: 'default',
   });
+  await Notifications.setNotificationChannelAsync(APP_STOPPED_CHANNEL_ID, {
+    name: 'Báo app ngừng chạy',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 400, 200, 400],
+    lightColor: '#F6465D',
+  });
   await Notifications.setNotificationChannelAsync(POSITION_ADVISOR_CHANNEL_ID, {
     name: 'Cảnh báo lệnh đang mở',
     importance: Notifications.AndroidImportance.HIGH,
@@ -49,6 +57,30 @@ export async function ensureAndroidChannels(): Promise<void> {
     lightColor: '#F6465D',
     sound: 'default',
   });
+}
+
+/** Đặt (hoặc dời) một thông báo hẹn giờ; Android tự hiện đúng giờ kể cả khi app đã bị tắt. */
+export async function scheduleLocalNotification(options: {
+  id: string;
+  title: string;
+  body: string;
+  channelId: string;
+  at: number;
+}): Promise<void> {
+  if (!isNativeNotificationSupported()) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier: options.id,
+    content: { title: options.title, body: options.body, sound: true },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: options.at,
+      channelId: options.channelId,
+    },
+  });
+}
+
+export async function dismissLocalNotification(id: string): Promise<void> {
+  if (isNativeNotificationSupported()) await Notifications.dismissNotificationAsync(id);
 }
 
 export type NativePermissionStatus = 'unsupported' | 'default' | 'granted' | 'denied';

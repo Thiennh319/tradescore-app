@@ -4,6 +4,7 @@ import {
   type Timeframe,
   type TradeSymbol,
 } from '../constants/scoring';
+import { marketNow, noteServerDate } from './marketClock';
 import { storageGetItem, storageSetItem } from './storage';
 
 // ─── Config ────────────────────────────────────────────────────────────────────
@@ -528,10 +529,13 @@ async function binanceGet<TPayload>(
       const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
       try {
+        const sentAt = Date.now();
         const response = await fetch(buildUrl(path, params), {
           signal: controller.signal,
           headers: { Accept: 'application/json' },
         });
+
+        noteServerDate(response.headers?.get?.('date'), sentAt, Date.now());
 
         if (!response.ok) {
           await applyBinanceHttpFailure(response.clone());
@@ -571,10 +575,11 @@ async function binanceGet<TPayload>(
  * chấm trên đúng cùng tập nến đã đóng. Kiểm tra theo Date.now() lúc đọc nên kết quả
  * tự căn khớp ngay cả khi vừa sang nến mới và một bên còn phục vụ cache.
  */
-function dropUnclosedCandle(klines: Kline[]): Kline[] {
+function dropUnclosedCandle(klines: Kline[], readAt: number = marketNow()): Kline[] {
   if (klines.length === 0) return klines;
   const last = klines[klines.length - 1];
-  return last.closeTime > Date.now() ? klines.slice(0, -1) : klines;
+  // Bản lưu cũ: nến chưa đóng lúc tải về thì số liệu của nó vẫn dở dang, dù bây giờ đã qua giờ đóng.
+  return last.closeTime > readAt ? klines.slice(0, -1) : klines;
 }
 
 function parseKlines(json: unknown): Kline[] {
@@ -814,7 +819,7 @@ export async function fetchKlines(
   return {
     symbol,
     timeframe,
-    klines: dropUnclosedCandle(payload),
+    klines: dropUnclosedCandle(payload, cachedAt),
     fromCache,
     cachedAt,
   };
@@ -840,13 +845,13 @@ export async function fetchMinuteKlines(
   symbol: TradeSymbol,
   limit: number,
 ): Promise<Pick<KlinesResult, 'klines' | 'fromCache'>> {
-  const { payload, fromCache } = await binanceGet(
+  const { payload, fromCache, cachedAt } = await binanceGet(
     '/fapi/v1/klines',
     { symbol, interval: '1m', limit },
     `klines:${symbol}:1m`,
     parseKlines,
   );
-  return { klines: dropUnclosedCandle(payload), fromCache };
+  return { klines: dropUnclosedCandle(payload, cachedAt), fromCache };
 }
 
 /** Giá mark: Binance dùng giá này, không phải giá khớp, để xét thanh lý. */
@@ -873,7 +878,7 @@ export async function fetchMarkPriceKlines(
     `markKlines:${symbol}:${timeframe}`,
     parseKlines,
   );
-  return { symbol, klines: dropUnclosedCandle(payload), fromCache, cachedAt };
+  return { symbol, klines: dropUnclosedCandle(payload, cachedAt), fromCache, cachedAt };
 }
 
 /** 24h price change percent — used for BTC condition layer on alt pairs */

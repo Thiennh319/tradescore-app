@@ -6,6 +6,8 @@ export const BUILD_INFO = {
   /** Set at build via scripts/stamp-build-date.mjs (Asia/Ho_Chi_Minh YYYY-MM-DD). */
   buildDate: BUILD_DATE_YMD,
   changelog: [
+    'V2.0.8 (bản dựng 32): điện thoại báo khi app ngừng chạy quá 10 phút hoặc sau khi khởi động lại máy; web có dòng cho biết điện thoại còn cập nhật hay không; quy tắc và lệnh giữ nguyên',
+    'V2.0.8 (bản dựng khuya 02/01): giá, lãi/lỗ và % của lệnh đang chạy, tóm tắt ví và thẻ tín hiệu chạy trực tiếp theo Binance; mất kết nối thì tự quay về giá mỗi phút; điện thoại xét lệnh ngay sau khi nến đóng, và ngay khi giá chạm SL/TP nếu app đang mở; quy tắc và lệnh giữ nguyên',
     'V2.0.8 (app web, khuya 02/01): thêm tab Thanh lý, xem bản đồ nhiệt thanh lý ước tính của 8 đồng, nằm cạnh Tín hiệu; bỏ tab Thống kê và Hiệu suất HT; chỉ thay phần xem, quy tắc, lệnh và nhật ký giữ nguyên',
     'V2.0.8 (app web, tối 02/01): bảng lệnh đang chạy có cột Funding, cho biết mỗi lệnh đã trả hay đã nhận bao nhiêu từ lúc vào',
     'V2.0.8 (bản dựng tối 02/01): hiện % lãi/lỗ trên ký quỹ của lệnh đang chạy như Binance ở thẻ tín hiệu, bảng lệnh và tóm tắt ví; lãi/lỗ tạm tính của ví 7 dùng đúng đòn bẩy 2x; quy tắc, lệnh và nhật ký giữ nguyên',

@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import { COLORS } from '../../constants/scoring';
 import { PANEL, RADIUS, SPACING } from '../../constants/theme';
 import { symbolLabelVi, vi } from '../../constants/vi';
+import { useLiveMarks } from '../../hooks/useLivePrices';
 import { useAutoRuleBoard } from '../../hooks/useAutoRuleBoard';
 import type { AutoRuleRow, AutoRuleStatus } from '../../services/autoTrade/boardView';
 import {
@@ -156,6 +157,7 @@ export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBo
   const rule = walletRule.rule as Exclude<AutoRule, TakerFlowRule>;
   const { rows, candle, loading, refresh, lastRunAt, lastError } = useAutoRuleBoard(walletId, walletRule);
   const wallet = useAutoTradeStore((s) => s.state?.wallets[walletId]);
+  const marks = useLiveMarks(markBySymbol);
   const [onlyReady, setOnlyReady] = useState(false);
 
   const ready = rows.filter((r) => r.status === 'READY');
@@ -228,8 +230,8 @@ export function AutoRuleBoard({ walletId, walletRule, markBySymbol }: AutoRuleBo
           <PairCard
             key={row.symbol}
             row={row}
-            price={markBySymbol[row.symbol]}
-            pnl={wallet ? runningPnl(wallet, rule.id, row.symbol, markBySymbol) : null}
+            price={marks[row.symbol]}
+            pnl={wallet ? runningPnl(wallet, rule.id, row.symbol, marks) : null}
           />
         ))}
       </View>

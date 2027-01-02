@@ -4,6 +4,7 @@ import type { ScorerVersion } from '../constants/scoring';
 import type { SignalRow } from './useSignalBoard';
 import type { SignalRowV41 } from '../services/v41/scanV41';
 import { useJournalMarkPrices } from './useJournalMarkPrices';
+import { useLiveMarks } from './useLivePrices';
 import { getScanMarkGeneration, subscribeScanMarkPricesUpdated } from './scanMarkPriceBus';
 import type { JournalPnlBreakdown } from '../services/journalService';
 import { buildOpenPnlBreakdownDisplay } from '../utils/journalUnrealizedDisplay';
@@ -120,7 +121,8 @@ export function useJournalMarketSync(input: {
 
   const scanMarks = useJournalMarkPrices(signalRows, v41Rows);
   const auto = useAutoTradeStore((s) => s.state);
-  const markBySymbol = useMemo(() => withOpenTradePrices(scanMarks, auto), [scanMarks, auto]);
+  const minuteMarks = useMemo(() => withOpenTradePrices(scanMarks, auto), [scanMarks, auto]);
+  const markBySymbol = useLiveMarks(minuteMarks);
 
   const esmBridge = useTradeStore((s) => s.esmBridge);
 

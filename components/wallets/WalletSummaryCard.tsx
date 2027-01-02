@@ -7,9 +7,11 @@ import {
 } from '../../services/autoTrade/config';
 import { createWallet } from '../../services/autoTrade/engine';
 import { percentOf, summarizeWallet, walletPositions } from '../../services/autoTrade/walletView';
+import { useLiveMarks } from '../../hooks/useLivePrices';
 import { useAutoTradeStore } from '../../store/useAutoTradeStore';
 import { formatUsdPrice } from '../../utils/formatPrice';
 import { formatSignedPercent, formatSignedUsdt } from '../../utils/positionPnl';
+import { LivePriceTag } from './LivePriceTag';
 
 export const pnlColor = (value: number): string => {
   if (Math.abs(value) < 0.005) return COLORS.textPrimary;
@@ -34,8 +36,9 @@ interface WalletSummaryCardProps {
 export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardProps) {
   const wallet = useAutoTradeStore((s) => s.state?.wallets[walletId]) ?? createWallet();
   const { name, rules } = AUTO_WALLETS[walletId];
-  const s = summarizeWallet(wallet, Date.now(), markBySymbol);
-  const positions = walletPositions(wallet, markBySymbol);
+  const marks = useLiveMarks(markBySymbol);
+  const s = summarizeWallet(wallet, Date.now(), marks);
+  const positions = walletPositions(wallet, marks);
   const sizes = rules
     .map(({ rule, marginRatio, addMarginRatio, leverage }) => {
       if (rule.kind === 'TAKER_FLOW') {
@@ -50,6 +53,7 @@ export function WalletSummaryCard({ walletId, markBySymbol }: WalletSummaryCardP
   return (
     <View style={styles.panel}>
       <Text style={styles.title}>{name}</Text>
+      {s.openCount > 0 ? <LivePriceTag /> : null}
       <View style={styles.grid}>
         <Stat label="Vốn hiện tại" value={`${s.capital.toFixed(2)} USDT`} />
         <Stat

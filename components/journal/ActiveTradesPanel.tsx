@@ -16,6 +16,7 @@ import { CloseTradeModal } from './CloseTradeModal';
 import { ConfirmFillModal } from './ConfirmFillModal';
 import { JournalEntryDetail } from './JournalEntryDetail';
 import { JournalTradeTable } from './JournalTradeTable';
+import { LivePriceTag } from '../wallets/LivePriceTag';
 import { useTradeStore } from '../../store/useTradeStore';
 
 interface ActiveTradesPanelProps {
@@ -74,6 +75,7 @@ export function ActiveTradesPanel({ walletId, signalRows, v41Rows = [] }: Active
           <View>
             <Text style={styles.title}>{vi.journal.activeTradesTitle}</Text>
             <Text style={styles.subtitle}>{vi.journal.activeTradesSubtitle(activeEntries.length)}</Text>
+            {activeEntries.length > 0 ? <LivePriceTag /> : null}
           </View>
         </View>
 

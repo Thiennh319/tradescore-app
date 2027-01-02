@@ -19,7 +19,7 @@ const BUILD_LABEL = `${BUILD_TIME_HM} ${BUILD_DATE_YMD.split('-').reverse().join
 export const vi = {
   app: {
     footer: () =>
-      `TradeCoin v2.0.8 · bản dựng ${BUILD_LABEL} · Tự động trade theo xu hướng (mô phỏng)`,
+      `TradeScore v2.0.8 · bản dựng ${BUILD_LABEL} · Tự động trade theo xu hướng (mô phỏng)`,
     errorTitle: 'Đã xảy ra lỗi',
     loadingPersistTitle: 'Đang tải dữ liệu đã lưu…',
     loadingPersistHint:
@@ -148,7 +148,7 @@ export const vi = {
   },
   journal: {
     title: 'Trade Journal',
-    versionLabel: `TradeCoin v2.0.8 · bản dựng ${BUILD_LABEL}`,
+    versionLabel: `TradeScore v2.0.8 · bản dựng ${BUILD_LABEL}`,
     subtitle: (wallet: string, count: number) => `${wallet} · ${count} lệnh`,
     empty:
       'Ví này chưa có lệnh. Lệnh sẽ tự hiện ở đây khi điện thoại vào lệnh.',
@@ -182,7 +182,7 @@ export const vi = {
     colAction: 'Action',
     colTime: 'Time',
     activeTradesTitle: 'Lệnh đang chạy',
-    activeTradesSubtitle: (count: number) => `${count} lệnh · giá & khuyến nghị live`,
+    activeTradesSubtitle: (count: number) => `${count} lệnh`,
     activeTradesEmpty: 'Không có lệnh đang chạy hoặc chờ khớp.',
     prevPage: '< Trước',
     nextPage: 'Sau >',

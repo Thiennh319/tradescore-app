@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.tradescore.app",
-      "versionCode": 30,
+      "versionCode": 32,
       "permissions": [
         "INTERNET",
         "ACCESS_NETWORK_STATE",

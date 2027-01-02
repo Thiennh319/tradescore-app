@@ -21,7 +21,6 @@ import { MilestoneUpgradeModal } from './components/capital/MilestoneUpgradeModa
 import { SettingsScreen } from './screens/SettingsScreen';
 import { runAutoTrade } from './services/autoTrade/runner';
 import { countJournalOrders } from './services/journalService';
-import { SCAN_INTERVAL_MS } from './constants/scanSchedule';
 import { IS_APK_THIN_CLIENT, IS_DESKTOP_ANALYSIS_UI, SHOW_V41_TAB } from './constants/platformUi';
 import {
   COLORS,
@@ -39,6 +38,10 @@ import { useMarketAnalysis } from './hooks/useMarketAnalysis';
 import { useSignalBoard } from './hooks/useSignalBoard';
 import { useUnifiedAppScan } from './hooks/useUnifiedAppScan';
 import { useWebLivePrices } from './hooks/useWebLivePrices';
+import { msUntilNextBeat } from './services/marketClock';
+import { noteAppAlive } from './services/stoppedAlert';
+import { PhoneStatusLine } from './components/PhoneStatusLine';
+import { useLivePriceStream } from './hooks/useLivePrices';
 import { useV41TradeSessionAdviser } from './hooks/useV41TradeSessionAdviser';
 import { WhaleRadarToast } from './components/WhaleRadarToast';
 import { useWhaleRadar } from './hooks/useWhaleRadar';
@@ -222,11 +225,20 @@ export default function App() {
       void runAutoTrade().catch((error) =>
         console.warn('[AutoTrade] tick failed:', error),
       );
+    let id: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      void noteAppAlive();
+      id = setTimeout(() => {
+        tick();
+        arm();
+      }, msUntilNextBeat());
+    };
     tick();
-    const id = setInterval(tick, SCAN_INTERVAL_MS);
-    return () => clearInterval(id);
+    arm();
+    return () => clearTimeout(id);
   }, [hydrated]);
 
+  useLivePriceStream();
   usePriceLevelAlerts();
   usePendingOrderFill();
 
@@ -380,6 +392,7 @@ export default function App() {
           syncState={syncState}
           onSyncPress={handleManualSyncPress}
         />
+        {Platform.OS === 'web' ? <PhoneStatusLine lastSyncTime={syncState.lastSyncTime} /> : null}
 
         <View style={styles.interactionShell}>
           <View

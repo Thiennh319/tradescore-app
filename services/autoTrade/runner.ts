@@ -16,6 +16,7 @@ import {
   type Kline,
 } from '../binanceApi';
 import { presentLocalNotification, PRICE_ALERT_CHANNEL_ID } from '../localNotification';
+import { beatOf, marketNow } from '../marketClock';
 import {
   AUTO_WALLET_LIST,
   AUTO_WALLETS,
@@ -53,6 +54,7 @@ import {
 import { FALLBACK_FILTERS, fundingEvents, orderQuantity, smallestQuantity, slippedExit } from './exchange';
 import { applyManualStops, syncTradesToJournal } from './journalBridge';
 import { loadRuleSignal } from './signals';
+import { crossedPrices } from './stopWatch';
 import { shouldAdd, trendSide } from './strategy';
 import { loadFlowMarket, pickFlow, weekStart, type FlowPick } from './takerFlow';
 import { isTradeAgainstTrend, lastClosedCandle, loadTrendSnapshot, stopJournalOrdersAgainstTrend } from './trendStop';
@@ -60,7 +62,6 @@ import type { AutoTrade, AutoTradeInputs, AutoTradeState, AutoWallet } from './t
 
 const FIVE_MIN = 5 * 60_000;
 const MAX_CANDLES = 1500;
-const MIN_RUN_GAP_MS = 45_000;
 
 /** Khung nến nhỏ nhất còn phủ hết khoảng thời gian app không chạy. */
 export function catchUpRequest(gapMs: number): { timeframe: Timeframe; limit: number } {
@@ -534,13 +535,18 @@ function newlyMissedHours(before: AutoWallet, after: AutoWallet): number {
 export async function stepAutoTrade(
   prev: AutoTradeState,
   now: number,
+  /** Giá khớp vừa chạm SL/TP trên luồng trực tiếp: dùng chính giá đó, kể cả khi giá đã quay lại. */
+  crossed: ReadonlyMap<string, number> = new Map(),
 ): Promise<{ state: AutoTradeState; changed: AutoTrade[] }> {
   const errors = new Set<string>();
   const changed: AutoTrade[] = [];
   const fail: ReportError = (symbol, e) =>
     errors.add(`${symbol}: ${e instanceof Error ? e.message : String(e)}`);
   const prices: StepPrices = {
-    ticker: oncePerSymbol(fetchTickerPrice),
+    ticker: oncePerSymbol(async (symbol) => {
+      const price = crossed.get(symbol);
+      return price != null ? { symbol, price, fromCache: false } : fetchTickerPrice(symbol);
+    }),
     book: oncePerSymbol(fetchBookTicker),
     mark: oncePerSymbol(loadMarkPrice),
   };
@@ -589,24 +595,27 @@ async function reportStorageError(write: () => Promise<void>): Promise<void> {
 
 let running = false;
 
-/** Gọi mỗi phút trên điện thoại. Web không bao giờ chạy — chỉ xem bản đồng bộ. */
-export async function runAutoTrade(): Promise<void> {
+/**
+ * Gọi mỗi phút trên điện thoại, ngay sau khi nến đóng. Web không bao giờ chạy — chỉ xem bản đồng bộ.
+ * `urgent`: luồng giá trực tiếp thấy giá chạm SL/TP, chạy ngay dù nhịp này đã chạy rồi.
+ */
+export async function runAutoTrade({ urgent = false }: { urgent?: boolean } = {}): Promise<void> {
   if (Platform.OS === 'web' || running || isBinanceTrafficBlocked()) return;
   running = true;
   try {
     const store = useAutoTradeStore.getState();
     await store.hydrate();
-    const now = Date.now();
+    const now = marketNow();
     const saved = useAutoTradeStore.getState().state;
     // Dịch vụ nền và màn hình đang mở cùng gọi mỗi phút.
-    if (saved?.lastRunAt != null && Math.abs(now - saved.lastRunAt) < MIN_RUN_GAP_MS) return;
+    if (!urgent && saved?.lastRunAt != null && beatOf(now) === beatOf(saved.lastRunAt)) return;
     if (!useTradeStore.getState().hydrated) await useTradeStore.getState().hydrate();
     await stopJournalOrdersAgainstTrend(now);
     const before = applyManualStops(
       saved ?? createAutoTradeState(now),
       useTradeStore.getState().aiTradeJournal,
     );
-    const { state, changed } = await stepAutoTrade(before, now);
+    const { state, changed } = await stepAutoTrade(before, now, urgent ? crossedPrices(Date.now()) : undefined);
     // Lưu trước rồi mới ghi nhật ký: nếu app bị tắt giữa chừng, lượt sau ghi bù phần thiếu.
     await reportStorageError(() => store.save(state));
     await reportStorageError(() => syncTradesToJournal(state));
