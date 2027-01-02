@@ -15,6 +15,7 @@ import { WalletTabs } from './components/wallets/WalletTabs';
 import { AUTO_WALLETS, type AutoWalletId } from './services/autoTrade/config';
 import { AutoRuleBoard, CrashBounceStatus, TakerFlowStatus } from './components/dashboard/AutoRuleBoard';
 import { V41BoardRC3 } from './components/v41/V41BoardRC3';
+import { LiquidationHeatmapPanel } from './components/heatmap/LiquidationHeatmapPanel';
 import { ActiveTradesPanel } from './components/journal/ActiveTradesPanel';
 import { MilestoneUpgradeModal } from './components/capital/MilestoneUpgradeModal';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -65,21 +66,18 @@ import {
 import { pullFromDrive, syncAll } from './services/driveSyncService';
 import type { SyncState } from './types/driveSync';
 import { JournalScreen } from './screens/JournalScreen';
-import { InsightsScreen } from './screens/InsightsScreen';
-import { SystemPerformanceScreen } from './screens/SystemPerformanceScreen';
 import {
   loadScoringPanels,
   saveScoringPanels,
   type ScoringPanelKey,
 } from './components/dashboard/ScoringVisibilityBar';
 
-type AppTab = 'signals' | 'journal' | 'insights' | 'performance' | 'settings';
+type AppTab = 'signals' | 'liquidation' | 'journal' | 'settings';
 
 const DESKTOP_TABS: readonly { id: AppTab; label: string; shortLabel: string }[] = [
   { id: 'signals', label: 'Tín hiệu', shortLabel: 'Tín hiệu' },
+  { id: 'liquidation', label: 'Thanh lý', shortLabel: 'TL' },
   { id: 'journal', label: 'Nhật ký', shortLabel: 'NK' },
-  { id: 'insights', label: 'Thống kê', shortLabel: 'TK' },
-  { id: 'performance', label: 'Hiệu suất HT', shortLabel: 'HT' },
   { id: 'settings', label: 'Cài đặt', shortLabel: 'Cài đặt' },
 ];
 
@@ -431,13 +429,11 @@ export default function App() {
             <View style={styles.section}>
               <JournalScreen walletId={walletId} onWalletChange={setWalletId} signalRows={signalRows} v41Rows={v41Rows} />
             </View>
-          ) : IS_DESKTOP_ANALYSIS_UI && activeTab === 'insights' ? (
+          ) : IS_DESKTOP_ANALYSIS_UI && activeTab === 'liquidation' ? (
             <View style={styles.section}>
-              <InsightsScreen walletId={walletId} onWalletChange={setWalletId} />
-            </View>
-          ) : IS_DESKTOP_ANALYSIS_UI && activeTab === 'performance' ? (
-            <View style={styles.section}>
-              <SystemPerformanceScreen />
+              <ErrorBoundary scope="LiquidationHeatmap" fallbackTitle="Lỗi bản đồ nhiệt thanh lý">
+                <LiquidationHeatmapPanel />
+              </ErrorBoundary>
             </View>
           ) : activeTab === 'settings' ? (
             <View style={styles.section}>
